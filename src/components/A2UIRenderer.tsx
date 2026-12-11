@@ -14,6 +14,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import type { A2UIComponent, A2UIMessage } from '@ainative/ai-kit-a2ui-core/types'
 import { A2UITransport } from '@ainative/ai-kit-a2ui-core/transport'
+import { JSONPointer } from '@ainative/ai-kit-a2ui-core/json-pointer'
 import { ComponentMapper } from './ComponentMapper'
 
 export interface A2UIRendererProps {
@@ -36,6 +37,7 @@ export function A2UIRenderer({
   initialDataModel = {},
 }: A2UIRendererProps) {
   const [state, setState] = useState<RenderState>('connecting')
+  const [surfaceId, setSurfaceId] = useState<string | null>(null)
   const [components, setComponents] = useState<A2UIComponent[]>(initialComponents)
   const [dataModel, setDataModel] = useState<Record<string, unknown>>(initialDataModel)
   const [error, setError] = useState<Error | null>(null)
@@ -67,6 +69,7 @@ export function A2UIRenderer({
     // createSurface handler
     t.on('createSurface', (message: A2UIMessage) => {
       if (message.type === 'createSurface') {
+        setSurfaceId(message.surfaceId)
         setComponents(message.components)
         setDataModel(message.dataModel || {})
       }
@@ -93,6 +96,35 @@ export function A2UIRenderer({
       }
     })
 
+    // updateDataModel handler - applies each JSON Pointer update to a
+    // clone of the data model (not in place: JSONPointer.set/remove
+    // mutate their target, and mutating React state directly would not
+    // trigger a re-render).
+    t.on('updateDataModel', (message: A2UIMessage) => {
+      if (message.type === 'updateDataModel') {
+        setDataModel((prev) => {
+          const next = structuredClone(prev)
+          for (const update of message.updates) {
+            if (update.operation === 'remove') {
+              JSONPointer.remove(next, update.path)
+            } else {
+              JSONPointer.set(next, update.path, update.value)
+            }
+          }
+          return next
+        })
+      }
+    })
+
+    // deleteSurface handler
+    t.on('deleteSurface', (message: A2UIMessage) => {
+      if (message.type === 'deleteSurface') {
+        setSurfaceId(null)
+        setComponents([])
+        setDataModel({})
+      }
+    })
+
     // Connect
     t.connect().catch((err) => {
       setError(err as Error)
@@ -116,11 +148,11 @@ export function A2UIRenderer({
       }
 
       // Send to agent if connected
-      if (transport && transport.isConnected) {
+      if (transport && transport.isConnected && surfaceId) {
         try {
           transport.send({
             type: 'userAction',
-            surfaceId: 'surface-1', // TODO: Get from state
+            surfaceId,
             action,
             context,
             dataModel,
@@ -131,7 +163,7 @@ export function A2UIRenderer({
         }
       }
     },
-    [onAction, transport, dataModel]
+    [onAction, transport, dataModel, surfaceId]
   )
 
   // Memoize error message

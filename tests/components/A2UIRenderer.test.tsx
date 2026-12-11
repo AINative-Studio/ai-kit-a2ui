@@ -157,6 +157,162 @@ describe('A2UIRenderer', () => {
     })
   })
 
+  describe('Data Model Updates', () => {
+    it('updates bound text without replacing the component list (#72)', async () => {
+      render(<A2UIRenderer agentUrl="wss://test.example.com" />)
+
+      await waitFor(() => {
+        expect(lastWebSocketInstance?.readyState).toBe(MockWebSocket.OPEN)
+      }, { timeout: 100 })
+
+      const createSurface = {
+        type: 'createSurface',
+        surfaceId: 'order',
+        components: [
+          {
+            id: 'status-1',
+            type: 'text',
+            properties: { value: '/order/status' },
+          },
+        ],
+        dataModel: { order: { status: 'In the oven' } },
+      }
+
+      lastWebSocketInstance!.onmessage!(
+        new MessageEvent('message', { data: JSON.stringify(createSurface) })
+      )
+
+      await waitFor(() => {
+        expect(screen.getByText('In the oven')).toBeInTheDocument()
+      })
+
+      const updateDataModel = {
+        type: 'updateDataModel',
+        surfaceId: 'order',
+        updates: [{ path: '/order/status', operation: 'set', value: 'Out for delivery' }],
+      }
+
+      lastWebSocketInstance!.onmessage!(
+        new MessageEvent('message', { data: JSON.stringify(updateDataModel) })
+      )
+
+      await waitFor(() => {
+        expect(screen.getByText('Out for delivery')).toBeInTheDocument()
+      })
+      expect(screen.queryByText('In the oven')).not.toBeInTheDocument()
+    })
+
+    it('removes a data model key when the update operation is "remove" (#72)', async () => {
+      render(<A2UIRenderer agentUrl="wss://test.example.com" />)
+
+      await waitFor(() => {
+        expect(lastWebSocketInstance?.readyState).toBe(MockWebSocket.OPEN)
+      }, { timeout: 100 })
+
+      const createSurface = {
+        type: 'createSurface',
+        surfaceId: 'order',
+        components: [
+          { id: 'status-1', type: 'text', properties: { value: '/order/status' } },
+        ],
+        dataModel: { order: { status: 'In the oven' } },
+      }
+
+      lastWebSocketInstance!.onmessage!(
+        new MessageEvent('message', { data: JSON.stringify(createSurface) })
+      )
+
+      await waitFor(() => {
+        expect(screen.getByText('In the oven')).toBeInTheDocument()
+      })
+
+      const updateDataModel = {
+        type: 'updateDataModel',
+        surfaceId: 'order',
+        updates: [{ path: '/order/status', operation: 'remove' }],
+      }
+
+      lastWebSocketInstance!.onmessage!(
+        new MessageEvent('message', { data: JSON.stringify(updateDataModel) })
+      )
+
+      // Falls back to rendering the literal pointer string once the
+      // pointer no longer resolves, same as resolveValue's existing
+      // "resolution fails" fallback in ComponentMapper.
+      await waitFor(() => {
+        expect(screen.getByText('/order/status')).toBeInTheDocument()
+      })
+    })
+  })
+
+  describe('User Action surfaceId (#73)', () => {
+    it('sends userAction with the real surfaceId from createSurface, not a hard-coded one', async () => {
+      render(<A2UIRenderer agentUrl="wss://test.example.com" />)
+
+      await waitFor(() => {
+        expect(lastWebSocketInstance?.readyState).toBe(MockWebSocket.OPEN)
+      }, { timeout: 100 })
+
+      const sendSpy = vi.spyOn(lastWebSocketInstance!, 'send')
+
+      const createSurface = {
+        type: 'createSurface',
+        surfaceId: 'order-0427',
+        components: [
+          { id: 'cancel-btn', type: 'button', properties: { label: 'Cancel', action: 'cancel-order' } },
+        ],
+        dataModel: {},
+      }
+
+      lastWebSocketInstance!.onmessage!(
+        new MessageEvent('message', { data: JSON.stringify(createSurface) })
+      )
+
+      await waitFor(() => {
+        screen.getByRole('button', { name: /cancel/i }).click()
+      })
+
+      expect(sendSpy).toHaveBeenCalledWith(
+        expect.stringContaining('"surfaceId":"order-0427"')
+      )
+      expect(sendSpy).not.toHaveBeenCalledWith(expect.stringContaining('"surfaceId":"surface-1"'))
+    })
+
+    it('clears the surfaceId on deleteSurface', async () => {
+      render(<A2UIRenderer agentUrl="wss://test.example.com" />)
+
+      await waitFor(() => {
+        expect(lastWebSocketInstance?.readyState).toBe(MockWebSocket.OPEN)
+      }, { timeout: 100 })
+
+      const createSurface = {
+        type: 'createSurface',
+        surfaceId: 'order-0427',
+        components: [
+          { id: 'cancel-btn', type: 'button', properties: { label: 'Cancel', action: 'cancel-order' } },
+        ],
+        dataModel: {},
+      }
+
+      lastWebSocketInstance!.onmessage!(
+        new MessageEvent('message', { data: JSON.stringify(createSurface) })
+      )
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument()
+      })
+
+      const deleteSurface = { type: 'deleteSurface', surfaceId: 'order-0427' }
+      lastWebSocketInstance!.onmessage!(
+        new MessageEvent('message', { data: JSON.stringify(deleteSurface) })
+      )
+
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /cancel/i })).not.toBeInTheDocument()
+      })
+    })
+  })
+
   describe('Action Handling', () => {
     it('calls onAction when user interacts', async () => {
       const onAction = vi.fn()
