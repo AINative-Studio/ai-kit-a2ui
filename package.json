@@ -1,6 +1,6 @@
 {
   "name": "@ainative/ai-kit-a2ui",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.3",
   "description": "A2UI (Agent-to-User Interface) renderer for React 18.3+ using shadcn/ui components",
   "author": "AINative Studio <hello@ainative.studio>",
   "license": "MIT",
