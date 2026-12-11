@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { A2UIRenderer } from '../../src/components/A2UIRenderer'
 
 // Mock WebSocket with instance tracking
@@ -310,6 +310,46 @@ describe('A2UIRenderer', () => {
       await waitFor(() => {
         expect(screen.queryByRole('button', { name: /cancel/i })).not.toBeInTheDocument()
       })
+    })
+  })
+
+  describe('Local two-way data binding (#11)', () => {
+    it('includes locally-typed textfield input in the next userAction dataModel', async () => {
+      render(<A2UIRenderer agentUrl="wss://test.example.com" />)
+
+      await waitFor(() => {
+        expect(lastWebSocketInstance?.readyState).toBe(MockWebSocket.OPEN)
+      }, { timeout: 100 })
+
+      const sendSpy = vi.spyOn(lastWebSocketInstance!, 'send')
+
+      const createSurface = {
+        type: 'createSurface',
+        surfaceId: 'order-form',
+        components: [
+          { id: 'name-field', type: 'textfield', properties: { label: 'Name', value: '/form/name' } },
+          { id: 'submit-btn', type: 'button', properties: { label: 'Submit', action: 'submit' } },
+        ],
+        dataModel: { form: { name: '' } },
+      }
+
+      lastWebSocketInstance!.onmessage!(
+        new MessageEvent('message', { data: JSON.stringify(createSurface) })
+      )
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Name')).toBeInTheDocument()
+      })
+
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ada Lovelace' } })
+
+      await waitFor(() => {
+        screen.getByRole('button', { name: /submit/i }).click()
+      })
+
+      expect(sendSpy).toHaveBeenCalledWith(
+        expect.stringContaining('"name":"Ada Lovelace"')
+      )
     })
   })
 

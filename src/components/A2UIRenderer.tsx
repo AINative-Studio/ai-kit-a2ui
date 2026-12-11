@@ -166,6 +166,18 @@ export function A2UIRenderer({
     [onAction, transport, dataModel, surfaceId]
   )
 
+  // Local two-way binding: an interactive component (e.g. a textfield with
+  // no `action` of its own) reports its new value here, and it's merged
+  // into dataModel the same way an agent-pushed updateDataModel would be -
+  // so the next userAction's dataModel snapshot reflects what's on screen.
+  const handleDataChange = useCallback((path: string, value: unknown) => {
+    setDataModel((prev) => {
+      const next = structuredClone(prev)
+      JSONPointer.set(next, path, value)
+      return next
+    })
+  }, [])
+
   // Memoize error message
   const errorMessage = useMemo(() => {
     return error?.message || 'Connection failed'
@@ -220,6 +232,7 @@ export function A2UIRenderer({
           componentsById={componentsById}
           dataModel={dataModel}
           onAction={handleAction}
+          onDataChange={handleDataChange}
         />
       ))}
     </div>

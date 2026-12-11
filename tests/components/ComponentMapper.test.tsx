@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { ComponentMapper } from '../../src/components/ComponentMapper'
 import type { A2UIComponent } from '@ainative/ai-kit-a2ui-core/types'
 
@@ -107,6 +107,165 @@ describe('ComponentMapper', () => {
 
       render(<ComponentMapper component={component} componentsById={{}} dataModel={{}} onAction={vi.fn()} />)
       expect(screen.getByText('/nonexistent/path')).toBeInTheDocument()
+    })
+  })
+
+  describe('Data Binding - writes local input back to the shared model (#11)', () => {
+    it('calls onDataChange with the bound path when a textfield is typed into', () => {
+      const component: A2UIComponent = {
+        id: 'field-1',
+        type: 'textfield',
+        properties: { label: 'Name', value: '/form/name' },
+      }
+      const onDataChange = vi.fn()
+
+      render(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{ form: { name: '' } }}
+          onAction={vi.fn()}
+          onDataChange={onDataChange}
+        />
+      )
+
+      const input = screen.getByLabelText('Name')
+      fireEvent.change(input, { target: { value: 'Ada' } })
+
+      expect(onDataChange).toHaveBeenCalledWith('/form/name', 'Ada')
+    })
+
+    it('does not call onDataChange when the property is a literal, not a bound path', () => {
+      const component: A2UIComponent = {
+        id: 'field-1',
+        type: 'textfield',
+        properties: { label: 'Name', value: 'unbound default' },
+      }
+      const onDataChange = vi.fn()
+
+      render(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{}}
+          onAction={vi.fn()}
+          onDataChange={onDataChange}
+        />
+      )
+
+      const input = screen.getByLabelText('Name')
+      fireEvent.change(input, { target: { value: 'typed' } })
+
+      expect(onDataChange).not.toHaveBeenCalled()
+    })
+
+    it('calls onDataChange when a checkbox is toggled', () => {
+      const component: A2UIComponent = {
+        id: 'check-1',
+        type: 'checkbox',
+        properties: { label: 'Agree', checked: '/form/agreed' },
+      }
+      const onDataChange = vi.fn()
+
+      render(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{ form: { agreed: false } }}
+          onAction={vi.fn()}
+          onDataChange={onDataChange}
+        />
+      )
+
+      screen.getByRole('checkbox').click()
+
+      expect(onDataChange).toHaveBeenCalledWith('/form/agreed', true)
+    })
+  })
+
+  describe('Data Binding - re-sync on data model change (#11)', () => {
+    it('textfield re-syncs its value when the bound path changes externally', () => {
+      const component: A2UIComponent = {
+        id: 'field-1',
+        type: 'textfield',
+        properties: { label: 'Name', value: '/user/name' },
+      }
+
+      const { rerender } = render(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{ user: { name: 'Ada' } }}
+          onAction={vi.fn()}
+        />
+      )
+      expect(screen.getByDisplayValue('Ada')).toBeInTheDocument()
+
+      rerender(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{ user: { name: 'Grace' } }}
+          onAction={vi.fn()}
+        />
+      )
+      expect(screen.getByDisplayValue('Grace')).toBeInTheDocument()
+    })
+
+    it('checkbox re-syncs its checked state when the bound path changes externally', () => {
+      const component: A2UIComponent = {
+        id: 'check-1',
+        type: 'checkbox',
+        properties: { label: 'Agree', checked: '/form/agreed' },
+      }
+
+      const { rerender } = render(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{ form: { agreed: false } }}
+          onAction={vi.fn()}
+        />
+      )
+      expect(screen.getByRole('checkbox')).not.toBeChecked()
+
+      rerender(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{ form: { agreed: true } }}
+          onAction={vi.fn()}
+        />
+      )
+      expect(screen.getByRole('checkbox')).toBeChecked()
+    })
+
+    it('slider re-syncs its value when the bound path changes externally', () => {
+      const component: A2UIComponent = {
+        id: 'slider-1',
+        type: 'slider',
+        properties: { label: 'Volume', value: '/settings/volume', showValue: true },
+      }
+
+      const { rerender } = render(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{ settings: { volume: 10 } }}
+          onAction={vi.fn()}
+        />
+      )
+      expect(screen.getByText('10')).toBeInTheDocument()
+
+      rerender(
+        <ComponentMapper
+          component={component}
+          componentsById={{}}
+          dataModel={{ settings: { volume: 75 } }}
+          onAction={vi.fn()}
+        />
+      )
+      expect(screen.getByText('75')).toBeInTheDocument()
     })
   })
 
