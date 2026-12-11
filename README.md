@@ -11,15 +11,22 @@ React renderer for [A2UI protocol (v0.9)](https://github.com/google/a2ui) that e
 
 ## 🚀 Features
 
-- **✅ 11/17 Components Implemented** (64.7% complete) - Text, Heading, Button, Container, Divider, TextField, CheckBox, Slider, Tabs, List, ChoicePicker
+- **✅ 17/17 Components Implemented** - Text, Heading, Button, Container, Divider, TextField, CheckBox, Slider, Tabs, List, ChoicePicker, Modal, DateTimeInput, Image, Video, AudioPlayer, Icon
 - **🎨 shadcn/ui Integration** - Production-ready, accessible Radix UI components
-- **⚛️ React Hooks** - `useA2UIAgent`, `useComponentState`, `useAgentAction` (coming soon)
+- **⚛️ React Hooks** - `useA2UIAgent`, `A2UIAgentProvider`, `useComponentState`, `useAgentAction`, `useA2UIConnection`
 - **🔒 TypeScript** - Full type safety with strict mode
-- **📍 JSON Pointer Data Binding** - RFC 6901 compliant reactivity
-- **🔌 WebSocket Support** - Real-time agent communication
+- **📍 JSON Pointer Data Binding** - RFC 6901 compliant, two-way: bound components re-sync on agent-pushed updates and write local interaction back to the shared data model
+- **🔌 WebSocket Support** - Real-time agent communication with auto-reconnect
 - **♿ Accessible** - WCAG 2.1 AA compliant components
 - **🎭 Customizable** - Tailwind CSS theming support
-- **✅ 70 Tests Passing** - Comprehensive test coverage with Vitest
+- **✅ 117+ Tests Passing** - Comprehensive test coverage with Vitest (94%+ statement coverage)
+
+## Prerequisites
+
+- **Node.js** >= 18.0.0
+- **React** 18.3+ and **React DOM** 18.3+ (peer dependencies, not bundled)
+- **Tailwind CSS** 3.x configured in your project (for shadcn/ui's utility classes)
+- A running **A2UI agent** to connect to over WebSocket — see [`examples/`](./examples) for three complete, runnable agents (Python)
 
 ## 📦 Installation
 
@@ -124,7 +131,12 @@ function ManualRender() {
 
 ## 🧩 Component Catalog
 
-### ✅ Implemented Components (11/17)
+### ✅ Implemented Components (17/17)
+
+<!-- The tables below document the first 11 components in detail; Modal,
+     DateTimeInput, Image, Video, AudioPlayer, and Icon are implemented
+     (see src/components/ComponentMapper.tsx and tests/components/) but
+     not yet documented here with the same properties/example format. -->
 
 #### Content Components
 
@@ -265,21 +277,40 @@ const dataModel = {
 />
 ```
 
-### React Hooks (Coming Soon)
+### React Hooks
 
 ```tsx
-// useA2UIAgent - Connect to agent and manage state
-const { components, dataModel, surfaceId, status } = useA2UIAgent(agentUrl)
+import { A2UIAgentProvider, useComponentState, useAgentAction, useA2UIConnection } from '@ainative/ai-kit-a2ui'
 
-// useComponentState - Access data by JSON Pointer
-const userName = useComponentState('/user/name')
+function App() {
+  return (
+    <A2UIAgentProvider agentUrl="wss://agent.example.com">
+      <YourComponent />
+    </A2UIAgentProvider>
+  )
+}
 
-// useAgentAction - Send actions to agent
-const sendAction = useAgentAction()
-sendAction('submit', { formData: {...} })
+function YourComponent() {
+  // useComponentState - reactive [value, path] for one JSON Pointer path
+  const [userName] = useComponentState('/user/name')
 
-// useA2UIConnection - Connection status
-const { isConnected, isReconnecting } = useA2UIConnection()
+  // useAgentAction - bound to one action name; call it to send a userAction
+  const submit = useAgentAction('submit')
+  // submit({ formData: {...} })
+
+  // useA2UIConnection - connection status/error only
+  const { status, error } = useA2UIConnection()
+
+  return <div>{userName} is {status}</div>
+}
+```
+
+`useA2UIAgent(agentUrl, options?)` is the lower-level hook `A2UIAgentProvider` is built on - use it directly if you don't need the shared-context pattern:
+
+```tsx
+const { status, error, surfaceId, components, dataModel, sendAction } = useA2UIAgent(agentUrl, {
+  reconnectDelayMs: 1000, // default
+})
 ```
 
 ## 🎨 Styling & Theming
@@ -697,6 +728,8 @@ MIT © [AINative Studio](https://ainative.studio)
 
 ## 🙋 Support
 
+See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code of Conduct](./CODE_OF_CONDUCT.md).
+
 - **Email**: hello@ainative.studio
 - **Discord**: [AINative Community](https://discord.gg/ainative)
 - **Documentation**: https://docs.ainative.studio
@@ -704,22 +737,15 @@ MIT © [AINative Studio](https://ainative.studio)
 
 ## 🗺️ Roadmap
 
-### v0.2.0 (Current)
-- ✅ Core rendering (11/17 components)
-- ✅ JSON Pointer data binding
-- ✅ WebSocket transport
-- ✅ TDD workflow (70+ tests)
-
-### v0.3.0 (Next)
-- 🚧 Remaining 6 components (Modal, DateTimeInput, Image, Video, AudioPlayer, Icon)
-- 🚧 React Hooks (useA2UIAgent, useComponentState, useAgentAction)
-- 🚧 80%+ test coverage
-- 🚧 Performance optimizations
+### 0.1.0-alpha.3 (Current)
+- ✅ All 17 standard components
+- ✅ Two-way JSON Pointer data binding (re-sync + write-back)
+- ✅ WebSocket transport with auto-reconnect
+- ✅ Complete React Hooks API (useA2UIAgent, A2UIAgentProvider, useComponentState, useAgentAction, useA2UIConnection)
+- ✅ Three runnable examples (contact-form, dashboard, chat)
+- ✅ 94%+ test coverage (117+ tests)
 
 ### v1.0.0 (Stable)
-- 📋 All 17 standard components
-- 📋 Complete React Hooks API
-- 📋 Comprehensive examples
 - 📋 Storybook documentation
 - 📋 Chrome DevTools extension
 
@@ -727,4 +753,4 @@ MIT © [AINative Studio](https://ainative.studio)
 
 **Built with ❤️ by [AINative Studio](https://ainative.studio)**
 
-**Status**: 🟢 Alpha - 11/17 components implemented, production-ready core, active development
+**Status**: 🟢 Alpha - all 17 components implemented, two-way data binding, active development
