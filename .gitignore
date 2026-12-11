@@ -1,3 +1,7 @@
+# Python (examples/*/agent)
+__pycache__/
+*.pyc
+
 # Logs
 logs
 *.log

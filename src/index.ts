@@ -13,4 +13,4 @@ export * from './hooks/index.js'
 export * from './components/index.js'
 
 // Version
-export const VERSION = '0.1.0-alpha.1'
+export const VERSION = '0.1.0-alpha.2'

@@ -3,7 +3,7 @@
  * Maps A2UI component types to React components
  */
 
-import { memo, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import type { A2UIComponent } from '@ainative/ai-kit-a2ui-core/types'
 import { JSONPointer } from '@ainative/ai-kit-a2ui-core/json-pointer'
 import { Input } from './ui/input'
@@ -35,6 +35,14 @@ export interface ComponentMapperProps {
   dataModel: Record<string, unknown>
   /** Callback when user performs an action */
   onAction: (action: string, context: Record<string, unknown>) => void
+  /**
+   * Called when an interactive component's bound value changes locally
+   * (e.g. typing into a textfield), with the JSON Pointer path it's bound
+   * to and the new value. Lets a parent keep its data model in sync with
+   * user input even for fields that don't declare an `action` of their
+   * own - optional since not every caller needs two-way binding.
+   */
+  onDataChange?: (path: string, value: unknown) => void
 }
 
 /**
@@ -60,6 +68,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   componentsById,
   dataModel,
   onAction,
+  onDataChange,
 }: ComponentMapperProps) {
   /**
    * Resolves a value from the data model using JSON Pointer
@@ -76,6 +85,17 @@ export const ComponentMapper = memo(function ComponentMapper({
     }
 
     return value
+  }
+
+  /**
+   * Reports a local value change back to onDataChange, but only when the
+   * raw property is actually a JSON Pointer path (not a literal default) -
+   * writing a literal's "path" back would corrupt the data model.
+   */
+  const reportDataChange = (rawProperty: unknown, newValue: unknown): void => {
+    if (onDataChange && typeof rawProperty === 'string' && rawProperty.startsWith('/')) {
+      onDataChange(rawProperty, newValue)
+    }
   }
 
   /**
@@ -109,6 +129,7 @@ export const ComponentMapper = memo(function ComponentMapper({
         componentsById={componentsById}
         dataModel={dataModel}
         onAction={onAction}
+        onDataChange={onDataChange}
       />
     ))
   }
@@ -159,8 +180,15 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const [checked, setChecked] = useState(initialChecked)
 
+    // Re-sync when the bound value changes from outside (e.g. an
+    // updateDataModel message), not just from local interaction.
+    useEffect(() => {
+      setChecked(initialChecked)
+    }, [initialChecked])
+
     const handleCheckedChange = (newChecked: boolean) => {
       setChecked(newChecked)
+      reportDataChange(component.properties?.['checked'], newChecked)
 
       if (action) {
         onAction(String(action), {
@@ -200,8 +228,13 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const [value, setValue] = useState(initialValue)
 
+    useEffect(() => {
+      setValue(initialValue)
+    }, [initialValue])
+
     const handleValueChange = (newValue: string) => {
       setValue(newValue)
+      reportDataChange(component.properties?.['value'], newValue)
 
       if (action) {
         onAction(String(action), {
@@ -376,6 +409,7 @@ export const ComponentMapper = memo(function ComponentMapper({
                     componentsById={componentsById}
                     dataModel={dataModel}
                     onAction={onAction}
+                    onDataChange={onDataChange}
                   />
                 ))}
               </TabsContent>
@@ -401,8 +435,13 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const [value, setValue] = useState([initialValue])
 
+    useEffect(() => {
+      setValue([initialValue])
+    }, [initialValue])
+
     const handleValueChange = (newValue: number[]) => {
       setValue(newValue)
+      reportDataChange(component.properties?.['value'], newValue[0])
 
       if (action) {
         onAction(String(action), {
@@ -443,9 +482,14 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const [value, setValue] = useState(initialValue)
 
+    useEffect(() => {
+      setValue(initialValue)
+    }, [initialValue])
+
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const newValue = e.target.value
       setValue(newValue)
+      reportDataChange(component.properties?.['value'], newValue)
 
       if (action) {
         onAction(String(action), {
@@ -488,6 +532,10 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const [open, setOpen] = useState(initialOpen)
 
+    useEffect(() => {
+      setOpen(initialOpen)
+    }, [initialOpen])
+
     const handleOpenChange = (newOpen: boolean) => {
       setOpen(newOpen)
 
@@ -522,6 +570,7 @@ export const ComponentMapper = memo(function ComponentMapper({
               componentsById={componentsById}
               dataModel={dataModel}
               onAction={onAction}
+              onDataChange={onDataChange}
             />
           ))}
         </DialogContent>
@@ -542,9 +591,20 @@ export const ComponentMapper = memo(function ComponentMapper({
     const [date, setDate] = useState<Date | undefined>(initialValue)
     const [popoverOpen, setPopoverOpen] = useState(false)
 
+    // Keyed on the raw string (not initialValue, a new Date instance every
+    // render) so this only re-syncs when the bound value actually changes.
+    useEffect(() => {
+      setDate(initialValue)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialValueRaw])
+
     const handleSelect = (newDate: Date | undefined) => {
       setDate(newDate)
       setPopoverOpen(false)
+
+      if (newDate) {
+        reportDataChange(component.properties?.['value'], newDate.toISOString())
+      }
 
       if (action && newDate) {
         onAction(String(action), {
