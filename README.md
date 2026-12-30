@@ -128,6 +128,9 @@ function ManualRender() {
 Component names follow `ComponentType` in `@ainative/ai-kit-a2ui-core`. The older
 lowercase names `textfield`, `checkbox` and `choicepicker` still work.
 
+A path with no data yet, such as `/form/name`, leaves a field empty and a checkbox
+unticked. In plain text the path itself is shown, since text may start with a slash.
+
 An unsupported name renders as `[name]` with its children, and logs a warning once
 outside production.
 
@@ -731,6 +734,9 @@ See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code
 - ✅ Standard component names (`textField`, `checkBox`, `choicePicker`), with the older lowercase names kept as aliases
 - ✅ New components: `card`, `row`, `column`, `table` and `chart`
 - ✅ Children of unsupported components still render
+- ✅ A failed or dropped connection keeps retrying, and keeps the current screen
+- ✅ Bad agent data affects only the component it belongs to
+- ✅ Property names from core work everywhere, such as `type` and `error` on `textField`
 
 ### 0.1.0-alpha.3
 - ✅ 22 components

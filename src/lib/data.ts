@@ -10,6 +10,12 @@ export function toRows(value: unknown): DataRow[] {
   )
 }
 
+/** Like toRows, but also accepts plain text and numbers, as `{ value }` */
+export function toEntries(value: unknown): DataRow[] {
+  if (!Array.isArray(value)) return []
+  return toRows(value.map((item: unknown) => (typeof item === 'object' ? item : { value: item })))
+}
+
 /** Reads an own field, so a key such as "constructor" never returns an inherited value. */
 export function readField(row: DataRow, key: string): unknown {
   return Object.prototype.hasOwnProperty.call(row, key) ? row[key] : undefined

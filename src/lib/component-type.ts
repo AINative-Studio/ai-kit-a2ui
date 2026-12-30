@@ -26,3 +26,9 @@ export function warnUnsupportedType(type: string): void {
   warnedTypes.add(type)
   console.warn(`[a2ui] Unsupported component type "${type}". Its children are still rendered.`)
 }
+
+/** The ids of a component's children. Anything malformed counts as none. */
+export function childIdsOf(component: { children?: unknown }): string[] {
+  const { children } = component
+  return Array.isArray(children) ? children.filter((id) => typeof id === 'string') : []
+}
