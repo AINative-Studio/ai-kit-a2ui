@@ -48,6 +48,7 @@ describe('Standard component names', () => {
     ['video', { src: 'a.mp4' }],
     ['audioPlayer', { src: 'a.mp3' }],
     ['icon', { name: 'check' }],
+    ['table', { columns: [], rows: [] }],
   ]
 
   it.each(standard)('renders %s without the fallback', (type, properties) => {
@@ -94,7 +95,12 @@ describe('README', () => {
 describe('Layout components', () => {
   it('renders a card with its title, subtitle and children', () => {
     renderComponent(
-      { id: 'c', type: 'card', properties: { title: 'Pipeline', subtitle: 'This week' }, children: ['child'] },
+      {
+        id: 'c',
+        type: 'card',
+        properties: { title: 'Pipeline', subtitle: 'This week' },
+        children: ['child'],
+      },
       [child]
     )
     expect(screen.getByText('Pipeline')).toBeInTheDocument()
@@ -131,7 +137,12 @@ describe('Layout components', () => {
 
   it('lays a row out horizontally', () => {
     const { container } = renderComponent(
-      { id: 'c', type: 'row', properties: { gap: 12, align: 'center', justify: 'between' }, children: ['child'] },
+      {
+        id: 'c',
+        type: 'row',
+        properties: { gap: 12, align: 'center', justify: 'between' },
+        children: ['child'],
+      },
       [child]
     )
     expect(container.querySelector('.a2ui-row')).toHaveStyle({

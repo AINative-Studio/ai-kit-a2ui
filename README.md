@@ -11,7 +11,7 @@ React renderer for [A2UI protocol (v0.9)](https://github.com/google/a2ui) that e
 
 ## 🚀 Features
 
-- **✅ 20/20 Components Implemented** - Text, Heading, Button, Card, Row, Column, Container, Divider, TextField, CheckBox, Slider, Tabs, List, ChoicePicker, Modal, DateTimeInput, Image, Video, AudioPlayer, Icon
+- **✅ 21/21 Components Implemented** - Table, Text, Heading, Button, Card, Row, Column, Container, Divider, TextField, CheckBox, Slider, Tabs, List, ChoicePicker, Modal, DateTimeInput, Image, Video, AudioPlayer, Icon
 - **🎨 shadcn/ui Integration** - Production-ready, accessible Radix UI components
 - **⚛️ React Hooks** - `useA2UIAgent`, `A2UIAgentProvider`, `useComponentState`, `useAgentAction`, `useA2UIConnection`
 - **🔒 TypeScript** - Full type safety with strict mode
@@ -123,7 +123,7 @@ function ManualRender() {
 
 ## 🧩 Component Catalog
 
-### ✅ Implemented Components (20/20)
+### ✅ Implemented Components (21/21)
 
 Component names follow `ComponentType` in `@ainative/ai-kit-a2ui-core`. The older
 lowercase names `textfield`, `checkbox` and `choicepicker` still work.
@@ -164,6 +164,17 @@ outside production.
 | **Container** | `container` | Generic container for children | N/A | `{ type: 'container', children: [...] }` |
 | **Tabs** | `tabs` | Tabbed navigation | `defaultValue`, `tabs`, `action` | `{ type: 'tabs', properties: { tabs: [{ value: 'tab1', label: 'Tab 1' }] } }` |
 | **List** | `list` | Ordered or unordered list | `items`, `ordered`, `clickable`, `dividers`, `action` | `{ type: 'list', properties: { items: [{ id: '1', label: 'Item 1' }] } }` |
+
+#### Data Components
+
+| Component | Type | Description | Properties | Example |
+|-----------|------|-------------|------------|---------|
+| **Table** | `table` | Rows and columns, with sorting and row actions | `columns`, `rows`, `caption`, `rowKey`, `emptyText`, `rowAction` | `{ type: 'table', properties: { columns: [{ key: 'name', label: 'Account', sortable: true }], rows: '/deals' } }` |
+
+`rows` is an array or a JSON Pointer, so a bound table updates when the agent sends
+`updateDataModel`. Each column takes `key`, `label`, `align` and `sortable`. With
+`rowAction` set, the first cell of each row is a button that sends
+`{ componentId, rowId, row }`.
 
 #### Utility Components
 
@@ -711,7 +722,7 @@ See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code
 ## 🗺️ Roadmap
 
 ### 0.1.0-alpha.3 (Current)
-- ✅ 20 components
+- ✅ 21 components
 - ✅ Two-way JSON Pointer data binding (re-sync + write-back)
 - ✅ WebSocket transport with auto-reconnect
 - ✅ Complete React Hooks API (useA2UIAgent, A2UIAgentProvider, useComponentState, useAgentAction, useA2UIConnection)
@@ -726,4 +737,4 @@ See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code
 
 **Built with ❤️ by [AINative Studio](https://ainative.studio)**
 
-**Status**: 🟢 Alpha - 20 components implemented, two-way data binding, active development
+**Status**: 🟢 Alpha - 21 components implemented, two-way data binding, active development

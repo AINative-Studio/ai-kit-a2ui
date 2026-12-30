@@ -20,6 +20,7 @@ import { Button } from './ui/button'
 import { format, parseISO } from 'date-fns'
 import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar'
 import { AspectRatio } from './ui/aspect-ratio'
+import { A2UITable } from './A2UITable'
 import { resolveIcon } from '../lib/icon-map'
 import { normalizeComponentType, warnUnsupportedType } from '../lib/component-type'
 
@@ -101,6 +102,12 @@ export const ComponentMapper = memo(function ComponentMapper({
     }
 
     return value
+  }
+
+  /** Resolves an optional text property, leaving it undefined when unset */
+  const optionalText = (value: unknown): string | undefined => {
+    const resolved = resolveValue(value)
+    return resolved === undefined || resolved === null ? undefined : String(resolved)
   }
 
   /**
@@ -380,6 +387,23 @@ export const ComponentMapper = memo(function ComponentMapper({
           </li>
         ))}
       </ListTag>
+    )
+  }
+
+  // Table component
+  if (type === 'table') {
+    const { caption, columns, rowKey, emptyText, rowAction } = component.properties ?? {}
+
+    return (
+      <A2UITable
+        id={component.id}
+        columns={resolveValue(columns)}
+        rows={resolveValue(component.properties?.['rows'])}
+        caption={optionalText(caption)}
+        rowKey={optionalText(rowKey)}
+        emptyText={optionalText(emptyText)}
+        onRowAction={rowAction ? (context) => onAction(String(rowAction), context) : undefined}
+      />
     )
   }
 
