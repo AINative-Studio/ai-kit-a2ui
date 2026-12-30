@@ -11,7 +11,7 @@ React renderer for [A2UI protocol (v0.9)](https://github.com/google/a2ui) that e
 
 ## 🚀 Features
 
-- **✅ 21/21 Components Implemented** - Table, Text, Heading, Button, Card, Row, Column, Container, Divider, TextField, CheckBox, Slider, Tabs, List, ChoicePicker, Modal, DateTimeInput, Image, Video, AudioPlayer, Icon
+- **✅ 22/22 Components Implemented** - Table, Chart, Text, Heading, Button, Card, Row, Column, Container, Divider, TextField, CheckBox, Slider, Tabs, List, ChoicePicker, Modal, DateTimeInput, Image, Video, AudioPlayer, Icon
 - **🎨 shadcn/ui Integration** - Production-ready, accessible Radix UI components
 - **⚛️ React Hooks** - `useA2UIAgent`, `A2UIAgentProvider`, `useComponentState`, `useAgentAction`, `useA2UIConnection`
 - **🔒 TypeScript** - Full type safety with strict mode
@@ -123,7 +123,7 @@ function ManualRender() {
 
 ## 🧩 Component Catalog
 
-### ✅ Implemented Components (21/21)
+### ✅ Implemented Components (22/22)
 
 Component names follow `ComponentType` in `@ainative/ai-kit-a2ui-core`. The older
 lowercase names `textfield`, `checkbox` and `choicepicker` still work.
@@ -170,11 +170,16 @@ outside production.
 | Component | Type | Description | Properties | Example |
 |-----------|------|-------------|------------|---------|
 | **Table** | `table` | Rows and columns, with sorting and row actions | `columns`, `rows`, `caption`, `rowKey`, `emptyText`, `rowAction` | `{ type: 'table', properties: { columns: [{ key: 'name', label: 'Account', sortable: true }], rows: '/deals' } }` |
+| **Chart** | `chart` | Line or bar chart with an optional goal line | `kind`, `data`, `x`, `series`, `title`, `goal`, `emptyText` | `{ type: 'chart', properties: { kind: 'line', title: 'First reply', data: '/replyTime', x: 'week', series: [{ key: 'hours', label: 'Hours' }], goal: 1 } }` |
 
 `rows` is an array or a JSON Pointer, so a bound table updates when the agent sends
 `updateDataModel`. Each column takes `key`, `label`, `align` and `sortable`. With
 `rowAction` set, the first cell of each row is a button that sends
 `{ componentId, rowId, row }`.
+
+`data` works the same way. `kind` is `line` or `bar`, `x` names the field that labels
+each point, and each series takes `key`, `label` and an optional `color`. Charts are
+plain SVG with no extra dependency, and include a table of the values for screen readers.
 
 #### Utility Components
 
@@ -722,7 +727,7 @@ See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code
 ## 🗺️ Roadmap
 
 ### 0.1.0-alpha.3 (Current)
-- ✅ 21 components
+- ✅ 22 components
 - ✅ Two-way JSON Pointer data binding (re-sync + write-back)
 - ✅ WebSocket transport with auto-reconnect
 - ✅ Complete React Hooks API (useA2UIAgent, A2UIAgentProvider, useComponentState, useAgentAction, useA2UIConnection)
@@ -737,4 +742,4 @@ See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code
 
 **Built with ❤️ by [AINative Studio](https://ainative.studio)**
 
-**Status**: 🟢 Alpha - 21 components implemented, two-way data binding, active development
+**Status**: 🟢 Alpha - 22 components implemented, two-way data binding, active development

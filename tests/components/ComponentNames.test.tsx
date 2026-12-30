@@ -49,6 +49,7 @@ describe('Standard component names', () => {
     ['audioPlayer', { src: 'a.mp3' }],
     ['icon', { name: 'check' }],
     ['table', { columns: [], rows: [] }],
+    ['chart', { data: [], series: [] }],
   ]
 
   it.each(standard)('renders %s without the fallback', (type, properties) => {

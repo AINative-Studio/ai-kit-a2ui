@@ -20,6 +20,7 @@ import { Button } from './ui/button'
 import { format, parseISO } from 'date-fns'
 import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar'
 import { AspectRatio } from './ui/aspect-ratio'
+import { A2UIChart } from './A2UIChart'
 import { A2UITable } from './A2UITable'
 import { resolveIcon } from '../lib/icon-map'
 import { normalizeComponentType, warnUnsupportedType } from '../lib/component-type'
@@ -403,6 +404,23 @@ export const ComponentMapper = memo(function ComponentMapper({
         rowKey={optionalText(rowKey)}
         emptyText={optionalText(emptyText)}
         onRowAction={rowAction ? (context) => onAction(String(rowAction), context) : undefined}
+      />
+    )
+  }
+
+  // Chart component
+  if (type === 'chart') {
+    const { kind, series, title, goal, emptyText } = component.properties ?? {}
+
+    return (
+      <A2UIChart
+        kind={optionalText(kind)}
+        data={resolveValue(component.properties?.['data'])}
+        series={resolveValue(series)}
+        x={optionalText(component.properties?.['x'])}
+        title={optionalText(title)}
+        goal={resolveValue(goal)}
+        emptyText={optionalText(emptyText)}
       />
     )
   }
