@@ -4,6 +4,7 @@
  */
 
 import { memo, useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { A2UIComponent } from '@ainative/ai-kit-a2ui-core/types'
 import { JSONPointer } from '@ainative/ai-kit-a2ui-core/json-pointer'
 import { Input } from './ui/input'
@@ -19,7 +20,22 @@ import { Button } from './ui/button'
 import { format, parseISO } from 'date-fns'
 import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar'
 import { AspectRatio } from './ui/aspect-ratio'
+import { A2UIChart } from './A2UIChart'
+import { A2UITable } from './A2UITable'
 import { resolveIcon } from '../lib/icon-map'
+import { normalizeComponentType, warnUnsupportedType } from '../lib/component-type'
+
+/** Flex values for the `align` and `justify` properties of row and column */
+const FLEX_VALUES: Record<string, string> = {
+  start: 'flex-start',
+  center: 'center',
+  end: 'flex-end',
+  stretch: 'stretch',
+  between: 'space-between',
+  around: 'space-around',
+}
+
+const HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const
 
 export interface ComponentMapperProps {
   /** The A2UI component to render */
@@ -70,6 +86,8 @@ export const ComponentMapper = memo(function ComponentMapper({
   onAction,
   onDataChange,
 }: ComponentMapperProps) {
+  const type = normalizeComponentType(component.type)
+
   /**
    * Resolves a value from the data model using JSON Pointer
    * Falls back to literal value if pointer doesn't exist
@@ -85,6 +103,12 @@ export const ComponentMapper = memo(function ComponentMapper({
     }
 
     return value
+  }
+
+  /** Resolves an optional text property, leaving it undefined when unset */
+  const optionalText = (value: unknown): string | undefined => {
+    const resolved = resolveValue(value)
+    return resolved === undefined || resolved === null ? undefined : String(resolved)
   }
 
   /**
@@ -135,22 +159,22 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // Text component
-  if (component.type === 'text') {
+  if (type === 'text') {
     const value = resolveValue(component.properties?.['value'])
     return <div>{String(value || '')}</div>
   }
 
   // Heading component
-  if (component.type === 'heading') {
+  if (type === 'heading') {
     const value = resolveValue(component.properties?.['value'])
-    const level = Number(component.properties?.['level'] || 1)
-    const Tag = `h${level}` as keyof JSX.IntrinsicElements
+    const level = Math.round(Number(component.properties?.['level'])) || 1
+    const Tag = HEADING_TAGS[Math.min(Math.max(level, 1), 6) - 1] ?? 'h1'
 
     return <Tag>{String(value || '')}</Tag>
   }
 
   // Button component
-  if (component.type === 'button') {
+  if (type === 'button') {
     const handleClick = () => {
       const action = component.properties?.['action']
       onAction(String(action || 'click'), { componentId: component.id })
@@ -161,17 +185,58 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // Container component
-  if (component.type === 'container') {
+  if (type === 'container') {
     return <div className="a2ui-container">{renderChildren()}</div>
   }
 
+  // Card component
+  if (type === 'card') {
+    const title = resolveValue(component.properties?.['title'])
+    const subtitle = resolveValue(component.properties?.['subtitle'])
+    const shadow = component.properties?.['shadow'] !== false
+    const style = {
+      padding: component.properties?.['padding'] ?? 16,
+      backgroundColor: component.properties?.['backgroundColor'],
+      borderRadius: component.properties?.['borderRadius'],
+    } as CSSProperties
+
+    return (
+      <div
+        className={`a2ui-card rounded-lg border bg-card text-card-foreground${shadow ? ' shadow-sm' : ''}`}
+        style={style}
+      >
+        {title ? <div className="font-semibold">{String(title)}</div> : null}
+        {subtitle ? <div className="text-sm text-muted-foreground">{String(subtitle)}</div> : null}
+        {renderChildren()}
+      </div>
+    )
+  }
+
+  // Row and Column components
+  if (type === 'row' || type === 'column') {
+    // Inline styles, so layout holds even where Tailwind does not scan this package
+    const style = {
+      display: 'flex',
+      flexDirection: type,
+      gap: component.properties?.['gap'] ?? 8,
+      alignItems: FLEX_VALUES[String(component.properties?.['align'])],
+      justifyContent: FLEX_VALUES[String(component.properties?.['justify'])],
+    } as CSSProperties
+
+    return (
+      <div className={`a2ui-${type}`} style={style}>
+        {renderChildren()}
+      </div>
+    )
+  }
+
   // Divider component
-  if (component.type === 'divider') {
+  if (type === 'divider') {
     return <hr role="separator" />
   }
 
   // CheckBox component
-  if (component.type === 'checkbox') {
+  if (type === 'checkBox') {
     const label = String(resolveValue(component.properties?.['label']) || '')
     const initialChecked = Boolean(resolveValue(component.properties?.['checked']))
     const disabled = Boolean(component.properties?.['disabled'])
@@ -213,7 +278,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // ChoicePicker component (Select dropdown)
-  if (component.type === 'choicepicker') {
+  if (type === 'choicePicker') {
     const label = String(resolveValue(component.properties?.['label']) || '')
     const placeholder = String(component.properties?.['placeholder'] || 'Select...')
     const initialValue = String(resolveValue(component.properties?.['value']) || '')
@@ -269,7 +334,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // List component
-  if (component.type === 'list') {
+  if (type === 'list') {
     const itemsValue = component.properties?.['items']
     const items = (
       Array.isArray(itemsValue)
@@ -326,8 +391,42 @@ export const ComponentMapper = memo(function ComponentMapper({
     )
   }
 
+  // Table component
+  if (type === 'table') {
+    const { caption, columns, rowKey, emptyText, rowAction } = component.properties ?? {}
+
+    return (
+      <A2UITable
+        id={component.id}
+        columns={resolveValue(columns)}
+        rows={resolveValue(component.properties?.['rows'])}
+        caption={optionalText(caption)}
+        rowKey={optionalText(rowKey)}
+        emptyText={optionalText(emptyText)}
+        onRowAction={rowAction ? (context) => onAction(String(rowAction), context) : undefined}
+      />
+    )
+  }
+
+  // Chart component
+  if (type === 'chart') {
+    const { kind, series, title, goal, emptyText } = component.properties ?? {}
+
+    return (
+      <A2UIChart
+        kind={optionalText(kind)}
+        data={resolveValue(component.properties?.['data'])}
+        series={resolveValue(series)}
+        x={optionalText(component.properties?.['x'])}
+        title={optionalText(title)}
+        goal={resolveValue(goal)}
+        emptyText={optionalText(emptyText)}
+      />
+    )
+  }
+
   // Tabs component
-  if (component.type === 'tabs') {
+  if (type === 'tabs') {
     const defaultValue = String(
       resolveValue(component.properties?.['defaultValue']) || ''
     )
@@ -423,7 +522,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // Slider component
-  if (component.type === 'slider') {
+  if (type === 'slider') {
     const label = String(resolveValue(component.properties?.['label']) || '')
     const initialValue = Number(resolveValue(component.properties?.['value']) || 0)
     const min = Number(component.properties?.['min'] || 0)
@@ -471,7 +570,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // TextField component (Input + Label)
-  if (component.type === 'textfield') {
+  if (type === 'textField') {
     const label = String(resolveValue(component.properties?.['label']) || '')
     const initialValue = String(resolveValue(component.properties?.['value']) || '')
     const placeholder = String(component.properties?.['placeholder'] || '')
@@ -526,7 +625,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // Modal component (Dialog)
-  if (component.type === 'modal') {
+  if (type === 'modal') {
     const initialOpen = Boolean(resolveValue(component.properties?.['open']))
     const action = component.properties?.['action']
 
@@ -579,7 +678,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // DateTimeInput component (Popover + Calendar)
-  if (component.type === 'dateTimeInput') {
+  if (type === 'dateTimeInput') {
     const label = String(resolveValue(component.properties?.['label']) || '')
     const placeholder = String(component.properties?.['placeholder'] || 'Pick a date')
     const initialValueRaw = resolveValue(component.properties?.['value'])
@@ -642,7 +741,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // Image component
-  if (component.type === 'image') {
+  if (type === 'image') {
     const src = String(resolveValue(component.properties?.['src']) || '')
     const alt = String(resolveValue(component.properties?.['alt']) || '')
     const circular = Boolean(component.properties?.['circular'])
@@ -660,7 +759,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // Video component
-  if (component.type === 'video') {
+  if (type === 'video') {
     const src = String(resolveValue(component.properties?.['src']) || '')
     const poster = component.properties?.['poster']
       ? String(resolveValue(component.properties['poster']))
@@ -675,7 +774,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // AudioPlayer component
-  if (component.type === 'audioPlayer') {
+  if (type === 'audioPlayer') {
     const src = String(resolveValue(component.properties?.['src']) || '')
     const title = component.properties?.['title']
       ? String(resolveValue(component.properties['title']))
@@ -690,7 +789,7 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // Icon component
-  if (component.type === 'icon') {
+  if (type === 'icon') {
     const name = String(component.properties?.['name'] || '')
     const action = component.properties?.['action']
     const IconComp = resolveIcon(name)
@@ -716,5 +815,11 @@ export const ComponentMapper = memo(function ComponentMapper({
   }
 
   // Fallback for unsupported components
-  return <div data-component-type={component.type}>[{component.type}]</div>
+  warnUnsupportedType(component.type)
+  return (
+    <div data-component-type={component.type}>
+      <span>[{component.type}]</span>
+      {renderChildren()}
+    </div>
+  )
 })

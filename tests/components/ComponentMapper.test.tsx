@@ -332,3 +332,24 @@ describe('ComponentMapper', () => {
     })
   })
 })
+
+describe('Heading levels', () => {
+  it.each([
+    [1, 'H1'],
+    [6, 'H6'],
+    [9, 'H6'],
+    [-2, 'H1'],
+    [2.6, 'H3'],
+    ['wide', 'H1'],
+  ])('renders level %s as %s', (level, tag) => {
+    render(
+      <ComponentMapper
+        component={{ id: 'h', type: 'heading', properties: { value: 'Title', level } }}
+        componentsById={{}}
+        dataModel={{}}
+        onAction={vi.fn()}
+      />
+    )
+    expect(screen.getByText('Title').tagName).toBe(tag)
+  })
+})

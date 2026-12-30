@@ -51,7 +51,7 @@ def build_create_surface_message() -> dict:
             },
             {
                 "id": "chat-input",
-                "type": "textfield",
+                "type": "textField",
                 "properties": {"label": "Message", "value": "/chat/draft"},
             },
             {
