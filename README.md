@@ -11,7 +11,7 @@ React renderer for [A2UI protocol (v0.9)](https://github.com/google/a2ui) that e
 
 ## 🚀 Features
 
-- **✅ 17/17 Components Implemented** - Text, Heading, Button, Container, Divider, TextField, CheckBox, Slider, Tabs, List, ChoicePicker, Modal, DateTimeInput, Image, Video, AudioPlayer, Icon
+- **✅ 20/20 Components Implemented** - Text, Heading, Button, Card, Row, Column, Container, Divider, TextField, CheckBox, Slider, Tabs, List, ChoicePicker, Modal, DateTimeInput, Image, Video, AudioPlayer, Icon
 - **🎨 shadcn/ui Integration** - Production-ready, accessible Radix UI components
 - **⚛️ React Hooks** - `useA2UIAgent`, `A2UIAgentProvider`, `useComponentState`, `useAgentAction`, `useA2UIConnection`
 - **🔒 TypeScript** - Full type safety with strict mode
@@ -95,23 +95,14 @@ function App() {
 import { ComponentMapper } from '@ainative/ai-kit-a2ui/components'
 import type { A2UIComponent } from '@ainative/ai-kit-a2ui-core/types'
 
-const component: A2UIComponent = {
-  id: 'card-1',
-  type: 'container',
-  properties: {},
-  children: [
-    {
-      id: 'heading-1',
-      type: 'heading',
-      properties: { value: 'Welcome', level: 1 }
-    },
-    {
-      id: 'text-1',
-      type: 'text',
-      properties: { value: 'This is a dynamic UI from an AI agent!' }
-    }
-  ]
-}
+const components: A2UIComponent[] = [
+  { id: 'card-1', type: 'container', children: ['heading-1', 'text-1'] },
+  { id: 'heading-1', type: 'heading', properties: { value: 'Welcome', level: 1 } },
+  { id: 'text-1', type: 'text', properties: { value: 'This is a dynamic UI from an AI agent!' } }
+]
+
+// Children are referenced by id, so the mapper needs a lookup
+const componentsById = Object.fromEntries(components.map((c) => [c.id, c]))
 
 function ManualRender() {
   const dataModel = {}
@@ -121,7 +112,8 @@ function ManualRender() {
 
   return (
     <ComponentMapper
-      component={component}
+      component={components[0]}
+      componentsById={componentsById}
       dataModel={dataModel}
       onAction={handleAction}
     />
@@ -131,12 +123,13 @@ function ManualRender() {
 
 ## 🧩 Component Catalog
 
-### ✅ Implemented Components (17/17)
+### ✅ Implemented Components (20/20)
 
-<!-- The tables below document the first 11 components in detail; Modal,
-     DateTimeInput, Image, Video, AudioPlayer, and Icon are implemented
-     (see src/components/ComponentMapper.tsx and tests/components/) but
-     not yet documented here with the same properties/example format. -->
+Component names follow `ComponentType` in `@ainative/ai-kit-a2ui-core`. The older
+lowercase names `textfield`, `checkbox` and `choicepicker` still work.
+
+An unsupported name renders as `[name]` with its children, and logs a warning once
+outside production.
 
 #### Content Components
 
@@ -144,6 +137,10 @@ function ManualRender() {
 |-----------|------|-------------|------------|---------|
 | **Text** | `text` | Display static or dynamic text | `value` | `{ type: 'text', properties: { value: 'Hello World' } }` |
 | **Heading** | `heading` | Heading with configurable level | `value`, `level` (1-6) | `{ type: 'heading', properties: { value: 'Title', level: 2 } }` |
+| **Image** | `image` | Image, or a round avatar | `src`, `alt`, `circular` | `{ type: 'image', properties: { src: '/photo.png', alt: 'Team' } }` |
+| **Video** | `video` | Video player | `src`, `poster`, `aspectRatio` | `{ type: 'video', properties: { src: 'https://example.com/demo.mp4' } }` |
+| **AudioPlayer** | `audioPlayer` | Audio player | `src`, `title` | `{ type: 'audioPlayer', properties: { src: 'https://example.com/call.mp3', title: 'Call' } }` |
+| **Icon** | `icon` | Icon, or an icon button when `action` is set | `name`, `action` | `{ type: 'icon', properties: { name: 'check' } }` |
 
 #### Input Components
 
@@ -154,11 +151,16 @@ function ManualRender() {
 | **CheckBox** | `checkBox` | Checkbox with label | `label`, `checked`, `disabled`, `required`, `action` | `{ type: 'checkBox', properties: { label: 'Accept terms', checked: false } }` |
 | **Slider** | `slider` | Range slider input | `label`, `value`, `min`, `max`, `step`, `disabled`, `showValue`, `action` | `{ type: 'slider', properties: { label: 'Volume', min: 0, max: 100, value: 50 } }` |
 | **ChoicePicker** | `choicePicker` | Select dropdown | `label`, `value`, `placeholder`, `options`, `disabled`, `required`, `action` | `{ type: 'choicePicker', properties: { label: 'Country', options: [...] } }` |
+| **DateTimeInput** | `dateTimeInput` | Date picker | `label`, `value`, `placeholder`, `disabled`, `action` | `{ type: 'dateTimeInput', properties: { label: 'Start date' } }` |
 
 #### Layout Components
 
 | Component | Type | Description | Properties | Example |
 |-----------|------|-------------|------------|---------|
+| **Card** | `card` | Bordered box with an optional title | `title`, `subtitle`, `padding`, `backgroundColor`, `borderRadius`, `shadow` | `{ type: 'card', properties: { title: 'Pipeline' }, children: ['deals'] }` |
+| **Row** | `row` | Children side by side | `gap`, `align`, `justify` | `{ type: 'row', properties: { gap: 12, align: 'center' }, children: ['a', 'b'] }` |
+| **Column** | `column` | Children stacked | `gap`, `align` | `{ type: 'column', properties: { gap: 12 }, children: ['a', 'b'] }` |
+| **Modal** | `modal` | Dialog. The first `text` child is its title | `open`, `action` | `{ type: 'modal', properties: { open: '/showHelp' }, children: ['title', 'body'] }` |
 | **Container** | `container` | Generic container for children | N/A | `{ type: 'container', children: [...] }` |
 | **Tabs** | `tabs` | Tabbed navigation | `defaultValue`, `tabs`, `action` | `{ type: 'tabs', properties: { tabs: [{ value: 'tab1', label: 'Tab 1' }] } }` |
 | **List** | `list` | Ordered or unordered list | `items`, `ordered`, `clickable`, `dividers`, `action` | `{ type: 'list', properties: { items: [{ id: '1', label: 'Item 1' }] } }` |
@@ -168,17 +170,6 @@ function ManualRender() {
 | Component | Type | Description | Properties | Example |
 |-----------|------|-------------|------------|---------|
 | **Divider** | `divider` | Horizontal separator | N/A | `{ type: 'divider' }` |
-
-### 🚧 Coming Soon (6/17)
-
-| Component | Type | Status | Estimated |
-|-----------|------|--------|-----------|
-| **Modal** | `modal` | In development | Issue #7 |
-| **DateTimeInput** | `dateTimeInput` | Planned | Issue #8 |
-| **Image** | `image` | Planned | Issue #9 |
-| **Video** | `video` | Planned | Issue #9 |
-| **AudioPlayer** | `audioPlayer` | Planned | Issue #9 |
-| **Icon** | `icon` | Planned | Issue #9 |
 
 ## 📖 API Reference
 
@@ -240,6 +231,9 @@ Renders a single A2UI component with data binding and action handling.
 interface ComponentMapperProps {
   /** The A2UI component to render */
   component: A2UIComponent
+
+  /** Every component in the surface, keyed by id, to resolve children */
+  componentsById: Record<string, A2UIComponent>
 
   /** The current data model for data binding */
   dataModel: Record<string, unknown>
@@ -534,51 +528,34 @@ const contactFormComponents: A2UIComponent[] = [
   {
     id: 'form-container',
     type: 'container',
-    children: [
-      {
-        id: 'heading',
-        type: 'heading',
-        properties: { value: 'Contact Us', level: 2 }
-      },
-      {
-        id: 'name-field',
-        type: 'textField',
-        properties: {
-          label: 'Name',
-          value: '/form/name',
-          required: true,
-          action: 'field-change'
-        }
-      },
-      {
-        id: 'email-field',
-        type: 'textField',
-        properties: {
-          label: 'Email',
-          value: '/form/email',
-          inputType: 'email',
-          required: true,
-          action: 'field-change'
-        }
-      },
-      {
-        id: 'subscribe-checkbox',
-        type: 'checkBox',
-        properties: {
-          label: 'Subscribe to newsletter',
-          checked: false,
-          action: 'checkbox-change'
-        }
-      },
-      {
-        id: 'submit-button',
-        type: 'button',
-        properties: {
-          label: 'Send Message',
-          action: 'submit-form'
-        }
-      }
-    ]
+    children: ['heading', 'name-field', 'email-field', 'subscribe-checkbox', 'submit-button']
+  },
+  { id: 'heading', type: 'heading', properties: { value: 'Contact Us', level: 2 } },
+  {
+    id: 'name-field',
+    type: 'textField',
+    properties: { label: 'Name', value: '/form/name', required: true, action: 'field-change' }
+  },
+  {
+    id: 'email-field',
+    type: 'textField',
+    properties: {
+      label: 'Email',
+      value: '/form/email',
+      inputType: 'email',
+      required: true,
+      action: 'field-change'
+    }
+  },
+  {
+    id: 'subscribe-checkbox',
+    type: 'checkBox',
+    properties: { label: 'Subscribe to newsletter', checked: false, action: 'checkbox-change' }
+  },
+  {
+    id: 'submit-button',
+    type: 'button',
+    properties: { label: 'Send Message', action: 'submit-form' }
   }
 ]
 
@@ -588,6 +565,7 @@ const dataModel = {
 
 <ComponentMapper
   component={contactFormComponents[0]}
+  componentsById={Object.fromEntries(contactFormComponents.map((c) => [c.id, c]))}
   dataModel={dataModel}
   onAction={(action, context) => {
     if (action === 'submit-form') {
@@ -636,49 +614,44 @@ const settingsComponents: A2UIComponent[] = [
   {
     id: 'settings',
     type: 'container',
-    children: [
-      {
-        id: 'heading',
-        type: 'heading',
-        properties: { value: 'Settings', level: 1 }
-      },
-      {
-        id: 'theme-picker',
-        type: 'choicePicker',
-        properties: {
-          label: 'Theme',
-          value: '/settings/theme',
-          options: [
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
-            { value: 'auto', label: 'Auto' }
-          ],
-          action: 'theme-change'
-        }
-      },
-      {
-        id: 'volume-slider',
-        type: 'slider',
-        properties: {
-          label: 'Notification Volume',
-          value: '/settings/volume',
-          min: 0,
-          max: 100,
-          step: 10,
-          showValue: true,
-          action: 'volume-change'
-        }
-      },
-      {
-        id: 'notifications-checkbox',
-        type: 'checkBox',
-        properties: {
-          label: 'Enable notifications',
-          checked: '/settings/notificationsEnabled',
-          action: 'notifications-toggle'
-        }
-      }
-    ]
+    children: ['heading', 'theme-picker', 'volume-slider', 'notifications-checkbox']
+  },
+  { id: 'heading', type: 'heading', properties: { value: 'Settings', level: 1 } },
+  {
+    id: 'theme-picker',
+    type: 'choicePicker',
+    properties: {
+      label: 'Theme',
+      value: '/settings/theme',
+      options: [
+        { value: 'light', label: 'Light' },
+        { value: 'dark', label: 'Dark' },
+        { value: 'auto', label: 'Auto' }
+      ],
+      action: 'theme-change'
+    }
+  },
+  {
+    id: 'volume-slider',
+    type: 'slider',
+    properties: {
+      label: 'Notification Volume',
+      value: '/settings/volume',
+      min: 0,
+      max: 100,
+      step: 10,
+      showValue: true,
+      action: 'volume-change'
+    }
+  },
+  {
+    id: 'notifications-checkbox',
+    type: 'checkBox',
+    properties: {
+      label: 'Enable notifications',
+      checked: '/settings/notificationsEnabled',
+      action: 'notifications-toggle'
+    }
   }
 ]
 
@@ -738,7 +711,7 @@ See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code
 ## 🗺️ Roadmap
 
 ### 0.1.0-alpha.3 (Current)
-- ✅ All 17 standard components
+- ✅ 20 components
 - ✅ Two-way JSON Pointer data binding (re-sync + write-back)
 - ✅ WebSocket transport with auto-reconnect
 - ✅ Complete React Hooks API (useA2UIAgent, A2UIAgentProvider, useComponentState, useAgentAction, useA2UIConnection)
@@ -753,4 +726,4 @@ See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code
 
 **Built with ❤️ by [AINative Studio](https://ainative.studio)**
 
-**Status**: 🟢 Alpha - all 17 components implemented, two-way data binding, active development
+**Status**: 🟢 Alpha - 20 components implemented, two-way data binding, active development
