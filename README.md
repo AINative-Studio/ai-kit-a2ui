@@ -726,7 +726,13 @@ See [SUPPORT.md](./SUPPORT.md) for how to get help. This project follows a [Code
 
 ## 🗺️ Roadmap
 
-### 0.1.0-alpha.3 (Current)
+### 0.1.0-alpha.4 (Current)
+- ✅ React 19 support, alongside React 18.3+
+- ✅ Standard component names (`textField`, `checkBox`, `choicePicker`), with the older lowercase names kept as aliases
+- ✅ New components: `card`, `row`, `column`, `table` and `chart`
+- ✅ Children of unsupported components still render
+
+### 0.1.0-alpha.3
 - ✅ 22 components
 - ✅ Two-way JSON Pointer data binding (re-sync + write-back)
 - ✅ WebSocket transport with auto-reconnect

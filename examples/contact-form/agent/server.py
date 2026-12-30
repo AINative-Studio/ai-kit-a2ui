@@ -34,12 +34,12 @@ def build_create_surface_message() -> dict:
             },
             {
                 "id": "name-field",
-                "type": "textfield",
+                "type": "textField",
                 "properties": {"label": "Name", "value": "/form/name", "required": True},
             },
             {
                 "id": "email-field",
-                "type": "textfield",
+                "type": "textField",
                 "properties": {
                     "label": "Email",
                     "value": "/form/email",
@@ -54,7 +54,7 @@ def build_create_surface_message() -> dict:
             },
             {
                 "id": "message-field",
-                "type": "textfield",
+                "type": "textField",
                 "properties": {"label": "Message", "value": "/form/message"},
             },
             {

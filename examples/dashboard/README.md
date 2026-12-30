@@ -1,12 +1,14 @@
 # Dashboard (A2UI example)
 
 A live-updating metrics dashboard: the agent pushes an `updateDataModel`
-message once a second with new random metrics, and the client's bound text
-and slider re-render with no client-side polling or timers.
+message once a second with new random metrics, and the client's bound cards,
+chart and table re-render with no client-side polling or timers.
 
 Demonstrates:
 - Server-driven, interval-pushed `updateDataModel` updates
 - Multiple components bound to different paths in the same data model
+- `card`, `row` and `column` layout
+- A `chart` and a sortable `table` bound to the same history
 - A `disabled` slider used purely as a live value display
 
 ## Run it
