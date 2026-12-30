@@ -1,6 +1,6 @@
 /**
  * @ainative/ai-kit-a2ui
- * A2UI renderer for React 18.3+ using shadcn/ui components
+ * A2UI renderer for React 18.3+ and 19 using shadcn/ui components
  */
 
 // Main renderer component

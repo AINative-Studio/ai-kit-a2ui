@@ -1,11 +1,11 @@
 # @ainative/ai-kit-a2ui
 
-> Production-ready A2UI renderer for React 18.3+ using shadcn/ui components.
+> Production-ready A2UI renderer for React 18.3+ and React 19 using shadcn/ui components.
 
 [![npm version](https://img.shields.io/npm/v/@ainative/ai-kit-a2ui)](https://www.npmjs.com/package/@ainative/ai-kit-a2ui)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue.svg)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18.3-blue.svg)](https://react.dev/)
+[![React](https://img.shields.io/badge/React-18.3%20%7C%2019-blue.svg)](https://react.dev/)
 
 React renderer for [A2UI protocol (v0.9)](https://github.com/google/a2ui) that enables AI agents to dynamically generate rich, interactive user interfaces using declarative JSON. Built with shadcn/ui for beautiful, accessible components.
 
@@ -24,7 +24,7 @@ React renderer for [A2UI protocol (v0.9)](https://github.com/google/a2ui) that e
 ## Prerequisites
 
 - **Node.js** >= 18.0.0
-- **React** 18.3+ and **React DOM** 18.3+ (peer dependencies, not bundled)
+- **React** and **React DOM**, 18.3+ or 19 (peer dependencies, not bundled)
 - **Tailwind CSS** 3.x configured in your project (for shadcn/ui's utility classes)
 - A running **A2UI agent** to connect to over WebSocket — see [`examples/`](./examples) for three complete, runnable agents (Python)
 
@@ -44,10 +44,10 @@ pnpm add @ainative/ai-kit-a2ui
 
 ### Peer Dependencies
 
-This package requires React 18.3+ and React DOM:
+This package requires React and React DOM, 18.3+ or 19:
 
 ```bash
-npm install react@^18.3.0 react-dom@^18.3.0
+npm install react react-dom
 ```
 
 ### Tailwind CSS Setup
@@ -434,7 +434,7 @@ Test Files  8 passed (8)
 
 - **ESM**: ~45 KB minified, ~15 KB gzipped (excluding React)
 - **Dependencies**: @ainative/ai-kit-a2ui-core, @radix-ui/react-*, clsx, tailwind-merge
-- **Peer Dependencies**: React 18.3+, React DOM 18.3+
+- **Peer Dependencies**: React and React DOM, 18.3+ or 19
 
 ## 🛠️ Development
 

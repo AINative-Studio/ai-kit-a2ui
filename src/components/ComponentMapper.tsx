@@ -21,6 +21,8 @@ import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar'
 import { AspectRatio } from './ui/aspect-ratio'
 import { resolveIcon } from '../lib/icon-map'
 
+const HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const
+
 export interface ComponentMapperProps {
   /** The A2UI component to render */
   component: A2UIComponent
@@ -143,8 +145,8 @@ export const ComponentMapper = memo(function ComponentMapper({
   // Heading component
   if (component.type === 'heading') {
     const value = resolveValue(component.properties?.['value'])
-    const level = Number(component.properties?.['level'] || 1)
-    const Tag = `h${level}` as keyof JSX.IntrinsicElements
+    const level = Math.round(Number(component.properties?.['level'])) || 1
+    const Tag = HEADING_TAGS[Math.min(Math.max(level, 1), 6) - 1] ?? 'h1'
 
     return <Tag>{String(value || '')}</Tag>
   }
