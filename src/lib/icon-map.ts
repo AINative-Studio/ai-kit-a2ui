@@ -162,5 +162,6 @@ export const ICON_MAP: Record<string, IconComponent> = {
  * crashing the render.
  */
 export function resolveIcon(name: string): IconComponent {
-  return ICON_MAP[name] ?? QuestionMarkCircledIcon
+  const known = Object.prototype.hasOwnProperty.call(ICON_MAP, name)
+  return (known && ICON_MAP[name]) || QuestionMarkCircledIcon
 }

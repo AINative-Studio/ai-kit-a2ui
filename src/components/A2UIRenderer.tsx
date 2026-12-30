@@ -11,10 +11,11 @@
  * ```
  */
 
-import { useEffect, useState, useCallback, useMemo } from 'react'
-import type { A2UIComponent, A2UIMessage } from '@ainative/ai-kit-a2ui-core/types'
-import { A2UITransport } from '@ainative/ai-kit-a2ui-core/transport'
-import { JSONPointer } from '@ainative/ai-kit-a2ui-core/json-pointer'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
+import type { A2UIComponent } from '@ainative/ai-kit-a2ui-core/types'
+import { useA2UIAgent } from '../hooks/useA2UIAgent'
+import { childIdsOf } from '../lib/component-type'
 import { ComponentMapper } from './ComponentMapper'
 
 export interface A2UIRendererProps {
@@ -22,166 +23,54 @@ export interface A2UIRendererProps {
   agentUrl: string
   /** Callback for user actions */
   onAction?: (action: string, context: Record<string, unknown>) => void
-  /** Optional initial components */
+  /** Callback when the connection fails */
+  onError?: (error: Error) => void
+  /** Components to show until the agent sends a surface, such as server-rendered ones */
   initialComponents?: A2UIComponent[]
-  /** Optional initial data model */
+  /** Data model to use until the agent sends a surface */
   initialDataModel?: Record<string, unknown>
+  /** Adds the matching `light` or `dark` class */
+  theme?: 'light' | 'dark'
+  /** Extra class name for the outer element */
+  className?: string
+  /** Shown while connecting for the first time */
+  loadingComponent?: ReactNode
+  /** Shown when the connection fails before there is anything to display */
+  errorComponent?: (error: Error) => ReactNode
 }
-
-type RenderState = 'disconnected' | 'connecting' | 'connected' | 'error'
 
 export function A2UIRenderer({
   agentUrl,
   onAction,
-  initialComponents = [],
-  initialDataModel = {},
+  onError,
+  initialComponents,
+  initialDataModel,
+  theme,
+  className,
+  loadingComponent,
+  errorComponent,
 }: A2UIRendererProps) {
-  const [state, setState] = useState<RenderState>('connecting')
-  const [surfaceId, setSurfaceId] = useState<string | null>(null)
-  const [components, setComponents] = useState<A2UIComponent[]>(initialComponents)
-  const [dataModel, setDataModel] = useState<Record<string, unknown>>(initialDataModel)
-  const [error, setError] = useState<Error | null>(null)
-  const [transport, setTransport] = useState<A2UITransport | null>(null)
+  const { status, error, surfaceId, components, dataModel, sendAction, setDataValue } =
+    useA2UIAgent(agentUrl, {
+      ...(initialComponents && { initialComponents }),
+      ...(initialDataModel && { initialDataModel }),
+    })
 
-  // Connect to agent
+  const onErrorRef = useRef(onError)
   useEffect(() => {
-    const t = new A2UITransport(agentUrl)
+    onErrorRef.current = onError
+  })
+  useEffect(() => {
+    if (error) onErrorRef.current?.(error)
+  }, [error])
 
-    // Status change handler
-    t.on('statusChange', (status) => {
-      if (status === 'connected') {
-        setState('connected')
-      } else if (status === 'connecting') {
-        setState('connecting')
-      } else if (status === 'disconnected') {
-        setState('disconnected')
-      } else if (status === 'error') {
-        setState('error')
-      }
-    })
-
-    // Error handler
-    t.on('error', (err: Error) => {
-      setError(err)
-      setState('error')
-    })
-
-    // createSurface handler
-    t.on('createSurface', (message: A2UIMessage) => {
-      if (message.type === 'createSurface') {
-        setSurfaceId(message.surfaceId)
-        setComponents(message.components)
-        setDataModel(message.dataModel || {})
-      }
-    })
-
-    // updateComponents handler
-    t.on('updateComponents', (message: A2UIMessage) => {
-      if (message.type === 'updateComponents') {
-        // Apply component updates
-        setComponents((prev) => {
-          const updated = [...prev]
-          message.updates.forEach((update) => {
-            const index = updated.findIndex((c) => c.id === update.id)
-            if (update.operation === 'add' && update.component) {
-              updated.push(update.component)
-            } else if (update.operation === 'update' && update.component && index >= 0) {
-              updated[index] = update.component
-            } else if (update.operation === 'remove' && index >= 0) {
-              updated.splice(index, 1)
-            }
-          })
-          return updated
-        })
-      }
-    })
-
-    // updateDataModel handler - applies each JSON Pointer update to a
-    // clone of the data model (not in place: JSONPointer.set/remove
-    // mutate their target, and mutating React state directly would not
-    // trigger a re-render).
-    t.on('updateDataModel', (message: A2UIMessage) => {
-      if (message.type === 'updateDataModel') {
-        setDataModel((prev) => {
-          const next = structuredClone(prev)
-          for (const update of message.updates) {
-            if (update.operation === 'remove') {
-              JSONPointer.remove(next, update.path)
-            } else {
-              JSONPointer.set(next, update.path, update.value)
-            }
-          }
-          return next
-        })
-      }
-    })
-
-    // deleteSurface handler
-    t.on('deleteSurface', (message: A2UIMessage) => {
-      if (message.type === 'deleteSurface') {
-        setSurfaceId(null)
-        setComponents([])
-        setDataModel({})
-      }
-    })
-
-    // Connect
-    t.connect().catch((err) => {
-      setError(err as Error)
-      setState('error')
-    })
-
-    setTransport(t)
-
-    // Cleanup
-    return () => {
-      t.disconnect()
-    }
-  }, [agentUrl])
-
-  // Handle user actions
   const handleAction = useCallback(
     (action: string, context: Record<string, unknown>) => {
-      // Call user's callback
-      if (onAction) {
-        onAction(action, context)
-      }
-
-      // Send to agent if connected
-      if (transport && transport.isConnected && surfaceId) {
-        try {
-          transport.send({
-            type: 'userAction',
-            surfaceId,
-            action,
-            context,
-            dataModel,
-          })
-        } catch (err) {
-          console.error('Failed to send user action:', err)
-          setError(err as Error)
-        }
-      }
+      onAction?.(action, context)
+      sendAction(action, context)
     },
-    [onAction, transport, dataModel, surfaceId]
+    [onAction, sendAction]
   )
-
-  // Local two-way binding: an interactive component (e.g. a textfield with
-  // no `action` of its own) reports its new value here, and it's merged
-  // into dataModel the same way an agent-pushed updateDataModel would be -
-  // so the next userAction's dataModel snapshot reflects what's on screen.
-  const handleDataChange = useCallback((path: string, value: unknown) => {
-    setDataModel((prev) => {
-      const next = structuredClone(prev)
-      JSONPointer.set(next, path, value)
-      return next
-    })
-  }, [])
-
-  // Memoize error message
-  const errorMessage = useMemo(() => {
-    return error?.message || 'Connection failed'
-  }, [error])
 
   // Flat id -> component lookup, as the A2UI protocol represents a surface
   // (component.children holds ids, not nested objects).
@@ -193,38 +82,45 @@ export function A2UIRenderer({
   // Only render components that aren't referenced as someone else's child,
   // so a child isn't rendered once at the root and again inside its parent.
   const rootComponents = useMemo(() => {
-    const childIds = new Set(components.flatMap((c) => c.children || []))
-    return components.filter((c) => !childIds.has(c.id))
-  }, [components])
+    const childIds = new Set(components.flatMap(childIdsOf))
+    return Object.values(componentsById).filter((c) => !childIds.has(c.id))
+  }, [components, componentsById])
 
-  // Render states
-  if (state === 'connecting') {
+  const classes = ['a2ui-renderer', theme, className].filter(Boolean).join(' ')
+  const connecting = status === 'connecting'
+  // Once connected there is a surface or there is not. Before that, keep
+  // whatever is already on screen and say what is happening above it.
+  const hasContent = surfaceId !== null || components.length > 0
+
+  if (!hasContent && status !== 'connected') {
+    // `error` outlives the failed attempt, so retrying does not flicker
+    if (error) {
+      return (
+        <div className={classes} role="alert">
+          {errorComponent ? errorComponent(error) : `Error: ${error.message}. Trying again.`}
+        </div>
+      )
+    }
     return (
-      <div className="a2ui-renderer" role="status" aria-live="polite">
-        Connecting to agent...
+      <div className={classes} role="status">
+        {connecting && loadingComponent
+          ? loadingComponent
+          : connecting
+            ? 'Connecting to agent...'
+            : 'Disconnected from agent. Reconnecting...'}
       </div>
     )
   }
 
-  if (state === 'error') {
-    return (
-      <div className="a2ui-renderer" role="alert" aria-live="assertive">
-        Error: {errorMessage}
-      </div>
-    )
-  }
+  const lost = status === 'disconnected' || status === 'error' || (connecting && error !== null)
 
-  if (state === 'disconnected') {
-    return (
-      <div className="a2ui-renderer" role="status" aria-live="polite">
-        Disconnected from agent
-      </div>
-    )
-  }
-
-  // Render components
   return (
-    <div className="a2ui-renderer" role="main">
+    <div className={classes} role="main">
+      {lost && (
+        <div className="a2ui-connection text-sm" role="status">
+          Disconnected from agent. Reconnecting...
+        </div>
+      )}
       {rootComponents.map((component) => (
         <ComponentMapper
           key={component.id}
@@ -232,7 +128,7 @@ export function A2UIRenderer({
           componentsById={componentsById}
           dataModel={dataModel}
           onAction={handleAction}
-          onDataChange={handleDataChange}
+          onDataChange={setDataValue}
         />
       ))}
     </div>

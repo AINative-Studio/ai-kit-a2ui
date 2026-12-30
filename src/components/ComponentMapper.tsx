@@ -3,7 +3,7 @@
  * Maps A2UI component types to React components
  */
 
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { A2UIComponent } from '@ainative/ai-kit-a2ui-core/types'
 import { JSONPointer } from '@ainative/ai-kit-a2ui-core/json-pointer'
@@ -16,14 +16,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Calendar } from './ui/calendar'
-import { Button } from './ui/button'
-import { format, parseISO } from 'date-fns'
+import { Button, buttonVariants } from './ui/button'
+import { format, isValid, parseISO } from 'date-fns'
 import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar'
 import { AspectRatio } from './ui/aspect-ratio'
 import { A2UIChart } from './A2UIChart'
 import { A2UITable } from './A2UITable'
 import { resolveIcon } from '../lib/icon-map'
-import { normalizeComponentType, warnUnsupportedType } from '../lib/component-type'
+import { childIdsOf, normalizeComponentType, warnUnsupportedType } from '../lib/component-type'
+import { formatValue, toEntries, toRows } from '../lib/data'
+import { toNumber } from '../lib/chart-scale'
+import { ComponentErrorBoundary } from './ComponentErrorBoundary'
 
 /** Flex values for the `align` and `justify` properties of row and column */
 const FLEX_VALUES: Record<string, string> = {
@@ -36,6 +39,38 @@ const FLEX_VALUES: Record<string, string> = {
 }
 
 const HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const
+
+const BUTTON_VARIANTS = {
+  primary: 'default',
+  secondary: 'secondary',
+  outline: 'outline',
+  ghost: 'ghost',
+} as const
+
+const BUTTON_SIZES = { sm: 'sm', md: 'default', lg: 'lg' } as const
+
+/** Looks up an own key, so a value such as "constructor" finds nothing */
+function lookup<T extends object>(options: T, key: unknown): T[keyof T] | undefined {
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(options, key)
+    ? options[key as keyof T]
+    : undefined
+}
+
+/** Treats the text "false" as false, since agents often send booleans as text */
+const toBoolean = (value: unknown): boolean => value !== 'false' && Boolean(value)
+
+/** A valid date, or undefined */
+function toDate(value: unknown): Date | undefined {
+  const date = typeof value === 'string' && value ? parseISO(value) : undefined
+  return date && isValid(date) ? date : undefined
+}
+
+/** The usual media player settings. `controls` is on unless turned off. */
+const mediaProps = (properties: Record<string, unknown> | undefined) => ({
+  controls: properties?.['controls'] !== false,
+  autoPlay: toBoolean(properties?.['autoplay']),
+  loop: toBoolean(properties?.['loop']),
+})
 
 export interface ComponentMapperProps {
   /** The A2UI component to render */
@@ -59,7 +94,11 @@ export interface ComponentMapperProps {
    * own - optional since not every caller needs two-way binding.
    */
   onDataChange?: (path: string, value: unknown) => void
+  /** Ids of the components this one is nested in. Set by the mapper, to stop loops. */
+  ancestorIds?: readonly string[]
 }
+
+const NO_ANCESTORS: readonly string[] = []
 
 /**
  * Maps A2UI components to their React implementations
@@ -79,12 +118,25 @@ export interface ComponentMapperProps {
  * />
  * ```
  */
-export const ComponentMapper = memo(function ComponentMapper({
+export const ComponentMapper = memo(function ComponentMapper(props: ComponentMapperProps) {
+  const { component, componentsById, dataModel } = props
+  const type = normalizeComponentType(component.type)
+
+  return (
+    <ComponentErrorBoundary resetKeys={[component, componentsById, dataModel]}>
+      {/* Each type has its own hooks, so a changed type needs a fresh instance */}
+      <MappedComponent key={type} {...props} />
+    </ComponentErrorBoundary>
+  )
+})
+
+function MappedComponent({
   component,
   componentsById,
   dataModel,
   onAction,
   onDataChange,
+  ancestorIds = NO_ANCESTORS,
 }: ComponentMapperProps) {
   const type = normalizeComponentType(component.type)
 
@@ -95,8 +147,8 @@ export const ComponentMapper = memo(function ComponentMapper({
   const resolveValue = (value: unknown): unknown => {
     if (typeof value !== 'string') return value
 
-    // Check if it's a JSON Pointer (starts with /)
-    if (value.startsWith('/')) {
+    // Check if it's a JSON Pointer (starts with /). A lone slash is just text.
+    if (value.startsWith('/') && value !== '/') {
       const resolved = JSONPointer.resolve(dataModel, value)
       // If resolution fails, return the literal value
       return resolved !== undefined ? resolved : value
@@ -104,6 +156,19 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     return value
   }
+
+  /**
+   * Resolves a value that drives state, such as a field's contents. Unlike
+   * resolveValue, a path with no data yet gives undefined and not the path
+   * itself, which would otherwise fill in a field or tick a checkbox.
+   */
+  const resolveBound = (value: unknown): unknown =>
+    typeof value === 'string' && value.startsWith('/')
+      ? JSONPointer.resolve(dataModel, value)
+      : value
+
+  /** Resolves text for display. Keeps zero and false. */
+  const text = (value: unknown): string => formatValue(resolveValue(value))
 
   /** Resolves an optional text property, leaving it undefined when unset */
   const optionalText = (value: unknown): string | undefined => {
@@ -128,60 +193,75 @@ export const ComponentMapper = memo(function ComponentMapper({
    * rather than crashing the render.
    */
   const resolveChildren = (): A2UIComponent[] => {
-    if (!component.children || component.children.length === 0) {
-      return []
-    }
-
-    return component.children
+    return childIdsOf(component)
+      .filter((childId) => childId !== component.id && !ancestorIds.includes(childId))
       .map((childId) => componentsById[childId])
       .filter((child): child is A2UIComponent => child !== undefined)
   }
 
+  const childAncestorIds = useMemo(
+    () => [...ancestorIds, component.id],
+    [ancestorIds, component.id]
+  )
+
+  const renderComponent = (child: A2UIComponent) => (
+    <ComponentMapper
+      key={child.id}
+      component={child}
+      componentsById={componentsById}
+      dataModel={dataModel}
+      onAction={onAction}
+      {...(onDataChange && { onDataChange })}
+      ancestorIds={childAncestorIds}
+    />
+  )
+
   /**
    * Renders children recursively
    */
-  const renderChildren = () => {
-    const children = resolveChildren()
-    if (children.length === 0) {
-      return null
-    }
-
-    return children.map((child) => (
-      <ComponentMapper
-        key={child.id}
-        component={child}
-        componentsById={componentsById}
-        dataModel={dataModel}
-        onAction={onAction}
-        onDataChange={onDataChange}
-      />
-    ))
-  }
+  const renderChildren = () => resolveChildren().map(renderComponent)
 
   // Text component
   if (type === 'text') {
-    const value = resolveValue(component.properties?.['value'])
-    return <div>{String(value || '')}</div>
+    const { fontSize, fontWeight, color, align } = component.properties ?? {}
+    const weight = fontWeight === 'light' ? 300 : fontWeight
+    const style = { fontSize, fontWeight: weight, color, textAlign: align } as CSSProperties
+
+    return <div style={style}>{text(component.properties?.['value'])}</div>
   }
 
   // Heading component
   if (type === 'heading') {
-    const value = resolveValue(component.properties?.['value'])
     const level = Math.round(Number(component.properties?.['level'])) || 1
     const Tag = HEADING_TAGS[Math.min(Math.max(level, 1), 6) - 1] ?? 'h1'
 
-    return <Tag>{String(value || '')}</Tag>
+    return <Tag>{text(component.properties?.['value'])}</Tag>
   }
 
   // Button component
   if (type === 'button') {
-    const handleClick = () => {
-      const action = component.properties?.['action']
-      onAction(String(action || 'click'), { componentId: component.id })
-    }
+    const { action, variant, size } = component.properties ?? {}
+    const loading = toBoolean(resolveBound(component.properties?.['loading']))
+    const disabled = loading || toBoolean(resolveBound(component.properties?.['disabled']))
 
-    const label = resolveValue(component.properties?.['label'])
-    return <button onClick={handleClick}>{String(label || 'Button')}</button>
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        aria-busy={loading || undefined}
+        className={
+          variant || size
+            ? buttonVariants({
+                variant: lookup(BUTTON_VARIANTS, variant),
+                size: lookup(BUTTON_SIZES, size),
+              })
+            : undefined
+        }
+        onClick={() => onAction(String(action || 'click'), { componentId: component.id })}
+      >
+        {text(component.properties?.['label']) || 'Button'}
+      </button>
+    )
   }
 
   // Container component
@@ -232,13 +312,28 @@ export const ComponentMapper = memo(function ComponentMapper({
 
   // Divider component
   if (type === 'divider') {
-    return <hr role="separator" />
+    const { orientation, thickness, color } = component.properties ?? {}
+    const vertical = orientation === 'vertical'
+    const line = { borderColor: color } as CSSProperties
+    const style: CSSProperties = vertical
+      ? { ...line, alignSelf: 'stretch', height: 'auto', margin: 0, borderWidth: 0 }
+      : line
+    if (vertical || thickness !== undefined) {
+      const width = (thickness ?? 1) as string | number
+      if (vertical) Object.assign(style, { borderLeftWidth: width, borderLeftStyle: 'solid' })
+      else Object.assign(style, { borderWidth: 0, borderTopWidth: width, borderTopStyle: 'solid' })
+    }
+
+    return (
+      <hr role="separator" aria-orientation={vertical ? 'vertical' : undefined} style={style} />
+    )
   }
 
   // CheckBox component
   if (type === 'checkBox') {
     const label = String(resolveValue(component.properties?.['label']) || '')
-    const initialChecked = Boolean(resolveValue(component.properties?.['checked']))
+    const binding = component.properties?.['dataBinding'] ?? component.properties?.['checked']
+    const initialChecked = toBoolean(resolveBound(binding))
     const disabled = Boolean(component.properties?.['disabled'])
     const required = Boolean(component.properties?.['required'])
     const action = component.properties?.['action']
@@ -253,7 +348,7 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const handleCheckedChange = (newChecked: boolean) => {
       setChecked(newChecked)
-      reportDataChange(component.properties?.['checked'], newChecked)
+      reportDataChange(binding, newChecked)
 
       if (action) {
         onAction(String(action), {
@@ -281,15 +376,19 @@ export const ComponentMapper = memo(function ComponentMapper({
   if (type === 'choicePicker') {
     const label = String(resolveValue(component.properties?.['label']) || '')
     const placeholder = String(component.properties?.['placeholder'] || 'Select...')
-    const initialValue = String(resolveValue(component.properties?.['value']) || '')
+    const binding = component.properties?.['dataBinding'] ?? component.properties?.['value']
+    const initialValue = formatValue(resolveBound(binding))
     const disabled = Boolean(component.properties?.['disabled'])
     const required = Boolean(component.properties?.['required'])
     const action = component.properties?.['action']
 
-    const optionsValue = component.properties?.['options']
-    const options = (
-      Array.isArray(optionsValue) ? optionsValue : resolveValue(optionsValue)
-    ) as Array<{ value: string; label: string }> | undefined
+    const options = toEntries(resolveBound(component.properties?.['options']))
+      .map((option) => ({
+        value: formatValue(option['value']),
+        label: formatValue(option['label'] ?? option['value']),
+      }))
+      // An empty value means "nothing chosen" to the select, so it cannot be an option
+      .filter((option) => option.value !== '')
 
     const [value, setValue] = useState(initialValue)
 
@@ -299,7 +398,7 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const handleValueChange = (newValue: string) => {
       setValue(newValue)
-      reportDataChange(component.properties?.['value'], newValue)
+      reportDataChange(binding, newValue)
 
       if (action) {
         onAction(String(action), {
@@ -322,7 +421,7 @@ export const ComponentMapper = memo(function ComponentMapper({
             <SelectValue placeholder={placeholder} />
           </SelectTrigger>
           <SelectContent>
-            {options?.map((option) => (
+            {options.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}
               </SelectItem>
@@ -335,19 +434,18 @@ export const ComponentMapper = memo(function ComponentMapper({
 
   // List component
   if (type === 'list') {
-    const itemsValue = component.properties?.['items']
-    const items = (
-      Array.isArray(itemsValue)
-        ? itemsValue
-        : resolveValue(itemsValue)
-    ) as Array<{ id: string; label: string; description?: string }> | undefined
+    const items = toEntries(resolveBound(component.properties?.['items'])).map((item, index) => ({
+      id: item['id'] ?? index,
+      label: formatValue(item['label'] ?? item['value']),
+      description: formatValue(item['description']),
+    }))
 
     const clickable = component.properties?.['clickable'] !== false
     const ordered = Boolean(component.properties?.['ordered'])
     const dividers = Boolean(component.properties?.['dividers'])
     const action = component.properties?.['action']
 
-    const handleItemClick = (itemId: string) => {
+    const handleItemClick = (itemId: unknown) => {
       if (action && clickable) {
         onAction(String(action), {
           componentId: component.id,
@@ -356,8 +454,8 @@ export const ComponentMapper = memo(function ComponentMapper({
       }
     }
 
-    if (!items || items.length === 0) {
-      return <div className="a2ui-list" />
+    if (items.length === 0) {
+      return <div className="a2ui-list">{text(component.properties?.['emptyMessage'])}</div>
     }
 
     const ListTag = ordered ? 'ol' : 'ul'
@@ -365,7 +463,7 @@ export const ComponentMapper = memo(function ComponentMapper({
     return (
       <ListTag className="a2ui-list space-y-1">
         {items.map((item, index) => (
-          <li key={item.id}>
+          <li key={index}>
             {clickable ? (
               <button
                 className="w-full text-left p-2 hover:bg-accent rounded-md"
@@ -398,8 +496,8 @@ export const ComponentMapper = memo(function ComponentMapper({
     return (
       <A2UITable
         id={component.id}
-        columns={resolveValue(columns)}
-        rows={resolveValue(component.properties?.['rows'])}
+        columns={resolveBound(columns)}
+        rows={resolveBound(component.properties?.['rows'])}
         caption={optionalText(caption)}
         rowKey={optionalText(rowKey)}
         emptyText={optionalText(emptyText)}
@@ -415,11 +513,11 @@ export const ComponentMapper = memo(function ComponentMapper({
     return (
       <A2UIChart
         kind={optionalText(kind)}
-        data={resolveValue(component.properties?.['data'])}
-        series={resolveValue(series)}
+        data={resolveBound(component.properties?.['data'])}
+        series={resolveBound(series)}
         x={optionalText(component.properties?.['x'])}
         title={optionalText(title)}
-        goal={resolveValue(goal)}
+        goal={resolveBound(goal)}
         emptyText={optionalText(emptyText)}
       />
     )
@@ -427,13 +525,16 @@ export const ComponentMapper = memo(function ComponentMapper({
 
   // Tabs component
   if (type === 'tabs') {
-    const defaultValue = String(
-      resolveValue(component.properties?.['defaultValue']) || ''
+    const defaultValue = formatValue(
+      resolveBound(component.properties?.['defaultValue'] ?? component.properties?.['activeTab'])
     )
     const action = component.properties?.['action']
-    const tabs = component.properties?.['tabs'] as
-      | Array<{ value: string; label: string; content?: string }>
-      | undefined
+    // Core names a tab by `id`. This renderer has always accepted `value`.
+    const tabs = toRows(resolveBound(component.properties?.['tabs'])).map((tab, index) => ({
+      value: formatValue(tab['value'] ?? tab['id'] ?? index),
+      label: formatValue(tab['label']),
+      content: formatValue(tab['content']),
+    }))
 
     const handleValueChange = (newValue: string) => {
       if (action) {
@@ -445,7 +546,7 @@ export const ComponentMapper = memo(function ComponentMapper({
     }
 
     // Simple mode: tabs defined in properties
-    if (tabs && tabs.length > 0) {
+    if (tabs.length > 0) {
       return (
         <Tabs
           defaultValue={defaultValue || tabs[0]?.value || ''}
@@ -461,7 +562,7 @@ export const ComponentMapper = memo(function ComponentMapper({
           </TabsList>
           {tabs.map((tab) => (
             <TabsContent key={tab.value} value={tab.value}>
-              {tab.content || ''}
+              {tab.content}
             </TabsContent>
           ))}
         </Tabs>
@@ -469,48 +570,29 @@ export const ComponentMapper = memo(function ComponentMapper({
     }
 
     // Children mode: tabs defined as child components
-    if (component.children && component.children.length > 0) {
+    if (childIdsOf(component).length > 0) {
       const tabChildren = resolveChildren()
       const triggers = tabChildren.filter((c) => c.type === 'tab-trigger')
       const contents = tabChildren.filter((c) => c.type === 'tab-content')
 
       return (
-        <Tabs
-          defaultValue={defaultValue}
-          onValueChange={handleValueChange}
-          className="a2ui-tabs"
-        >
+        <Tabs defaultValue={defaultValue} onValueChange={handleValueChange} className="a2ui-tabs">
           <TabsList>
             {triggers.map((trigger) => (
-              <TabsTrigger
-                key={trigger.id}
-                value={String(trigger.properties?.['value'] || '')}
-              >
+              <TabsTrigger key={trigger.id} value={String(trigger.properties?.['value'] || '')}>
                 {String(trigger.properties?.['label'] || '')}
               </TabsTrigger>
             ))}
           </TabsList>
           {contents.map((content) => {
-            const contentChildIds = content.children || []
-            const contentChildren = contentChildIds
+            const contentChildren = childIdsOf(content)
+              .filter((id) => !childAncestorIds.includes(id))
               .map((id) => componentsById[id])
               .filter((c): c is A2UIComponent => c !== undefined)
 
             return (
-              <TabsContent
-                key={content.id}
-                value={String(content.properties?.['value'] || '')}
-              >
-                {contentChildren.map((child) => (
-                  <ComponentMapper
-                    key={child.id}
-                    component={child}
-                    componentsById={componentsById}
-                    dataModel={dataModel}
-                    onAction={onAction}
-                    onDataChange={onDataChange}
-                  />
-                ))}
+              <TabsContent key={content.id} value={String(content.properties?.['value'] || '')}>
+                {contentChildren.map(renderComponent)}
               </TabsContent>
             )
           })}
@@ -524,10 +606,11 @@ export const ComponentMapper = memo(function ComponentMapper({
   // Slider component
   if (type === 'slider') {
     const label = String(resolveValue(component.properties?.['label']) || '')
-    const initialValue = Number(resolveValue(component.properties?.['value']) || 0)
-    const min = Number(component.properties?.['min'] || 0)
-    const max = Number(component.properties?.['max'] || 100)
-    const step = Number(component.properties?.['step'] || 1)
+    const binding = component.properties?.['dataBinding'] ?? component.properties?.['value']
+    const min = toNumber(resolveBound(component.properties?.['min'])) ?? 0
+    const max = toNumber(resolveBound(component.properties?.['max'])) ?? 100
+    const step = toNumber(component.properties?.['step']) || 1
+    const initialValue = toNumber(resolveBound(binding)) ?? min
     const disabled = Boolean(component.properties?.['disabled'])
     const showValue = Boolean(component.properties?.['showValue'])
     const action = component.properties?.['action']
@@ -540,7 +623,7 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const handleValueChange = (newValue: number[]) => {
       setValue(newValue)
-      reportDataChange(component.properties?.['value'], newValue[0])
+      reportDataChange(binding, newValue[0])
 
       if (action) {
         onAction(String(action), {
@@ -553,11 +636,12 @@ export const ComponentMapper = memo(function ComponentMapper({
     return (
       <div className="a2ui-slider space-y-2">
         <div className="flex items-center justify-between">
-          <Label htmlFor={component.id}>{label}</Label>
+          <span className="text-sm font-medium leading-none">{label}</span>
           {showValue && <span className="text-sm text-muted-foreground">{value[0]}</span>}
         </div>
         <Slider
           id={component.id}
+          aria-label={label}
           value={value}
           onValueChange={handleValueChange}
           min={min}
@@ -572,9 +656,14 @@ export const ComponentMapper = memo(function ComponentMapper({
   // TextField component (Input + Label)
   if (type === 'textField') {
     const label = String(resolveValue(component.properties?.['label']) || '')
-    const initialValue = String(resolveValue(component.properties?.['value']) || '')
+    const binding = component.properties?.['dataBinding'] ?? component.properties?.['value']
+    const initialValue = formatValue(resolveBound(binding))
     const placeholder = String(component.properties?.['placeholder'] || '')
-    const inputType = String(component.properties?.['inputType'] || 'text')
+    const inputType = String(
+      component.properties?.['inputType'] || component.properties?.['type'] || 'text'
+    )
+    const error = formatValue(resolveBound(component.properties?.['error']))
+    const errorId = `${component.id}-error`
     const disabled = Boolean(component.properties?.['disabled'])
     const required = Boolean(component.properties?.['required'])
     const action = component.properties?.['action']
@@ -588,7 +677,7 @@ export const ComponentMapper = memo(function ComponentMapper({
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const newValue = e.target.value
       setValue(newValue)
-      reportDataChange(component.properties?.['value'], newValue)
+      reportDataChange(binding, newValue)
 
       if (action) {
         onAction(String(action), {
@@ -619,14 +708,21 @@ export const ComponentMapper = memo(function ComponentMapper({
           required={required}
           onChange={handleChange}
           onBlur={handleBlur}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
         />
+        {error && (
+          <p id={errorId} className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
       </div>
     )
   }
 
   // Modal component (Dialog)
   if (type === 'modal') {
-    const initialOpen = Boolean(resolveValue(component.properties?.['open']))
+    const initialOpen = toBoolean(resolveBound(component.properties?.['open']))
     const action = component.properties?.['action']
 
     const [open, setOpen] = useState(initialOpen)
@@ -637,6 +733,12 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     const handleOpenChange = (newOpen: boolean) => {
       setOpen(newOpen)
+      reportDataChange(component.properties?.['open'], newOpen)
+
+      const onClose = component.properties?.['onClose']
+      if (onClose && !newOpen) {
+        onAction(String(onClose), { componentId: component.id })
+      }
 
       if (action) {
         onAction(String(action), {
@@ -647,31 +749,24 @@ export const ComponentMapper = memo(function ComponentMapper({
     }
 
     const children = resolveChildren()
-    const titleIndex = children.findIndex((child) => child.type === 'text')
-    const titleChild = titleIndex >= 0 ? children[titleIndex] : undefined
-    const titleValue = titleChild
-      ? String(resolveValue(titleChild.properties?.['value']) || '')
-      : undefined
-    const bodyChildren = titleIndex >= 0 ? children.filter((_, i) => i !== titleIndex) : children
+    // Without a title of its own, the first text child is used as one
+    const ownTitle = optionalText(component.properties?.['title'])
+    const titleChild =
+      ownTitle === undefined ? children.find((child) => child.type === 'text') : undefined
+    const title = ownTitle ?? (titleChild && text(titleChild.properties?.['value']))
+    const bodyChildren = children.filter((child) => child !== titleChild)
 
     return (
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent>
-          {titleValue !== undefined && (
-            <DialogHeader>
-              <DialogTitle>{titleValue}</DialogTitle>
-            </DialogHeader>
-          )}
-          {bodyChildren.map((child) => (
-            <ComponentMapper
-              key={child.id}
-              component={child}
-              componentsById={componentsById}
-              dataModel={dataModel}
-              onAction={onAction}
-              onDataChange={onDataChange}
-            />
-          ))}
+          <DialogHeader>
+            {title ? (
+              <DialogTitle>{title}</DialogTitle>
+            ) : (
+              <DialogTitle className="sr-only">Dialog</DialogTitle>
+            )}
+          </DialogHeader>
+          {bodyChildren.map(renderComponent)}
         </DialogContent>
       </Dialog>
     )
@@ -681,9 +776,11 @@ export const ComponentMapper = memo(function ComponentMapper({
   if (type === 'dateTimeInput') {
     const label = String(resolveValue(component.properties?.['label']) || '')
     const placeholder = String(component.properties?.['placeholder'] || 'Pick a date')
-    const initialValueRaw = resolveValue(component.properties?.['value'])
-    const initialValue =
-      typeof initialValueRaw === 'string' && initialValueRaw ? parseISO(initialValueRaw) : undefined
+    const binding = component.properties?.['dataBinding'] ?? component.properties?.['value']
+    const initialValueRaw = resolveBound(binding)
+    const initialValue = toDate(initialValueRaw)
+    const min = toDate(resolveBound(component.properties?.['min']))
+    const max = toDate(resolveBound(component.properties?.['max']))
     const disabled = Boolean(component.properties?.['disabled'])
     const action = component.properties?.['action']
 
@@ -702,7 +799,7 @@ export const ComponentMapper = memo(function ComponentMapper({
       setPopoverOpen(false)
 
       if (newDate) {
-        reportDataChange(component.properties?.['value'], newDate.toISOString())
+        reportDataChange(binding, newDate.toISOString())
       }
 
       if (action && newDate) {
@@ -715,14 +812,10 @@ export const ComponentMapper = memo(function ComponentMapper({
 
     return (
       <div className="a2ui-datetimeinput">
+        {label && <Label htmlFor={component.id}>{label}</Label>}
         <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
           <PopoverTrigger asChild>
-            <Button
-              id={component.id}
-              variant="outline"
-              disabled={disabled}
-              aria-label={label}
-            >
+            <Button id={component.id} variant="outline" disabled={disabled} aria-label={label}>
               {date ? format(date, 'MMMM do, yyyy') : placeholder}
             </Button>
           </PopoverTrigger>
@@ -732,6 +825,7 @@ export const ComponentMapper = memo(function ComponentMapper({
               selected={date}
               defaultMonth={date}
               onSelect={handleSelect}
+              disabled={[...(min ? [{ before: min }] : []), ...(max ? [{ after: max }] : [])]}
               initialFocus
             />
           </PopoverContent>
@@ -755,7 +849,9 @@ export const ComponentMapper = memo(function ComponentMapper({
       )
     }
 
-    return <img src={src} alt={alt} className="a2ui-image" />
+    const { width, height, objectFit } = component.properties ?? {}
+    const style = { width, height, objectFit } as CSSProperties
+    return <img src={src || undefined} alt={alt} className="a2ui-image" style={style} />
   }
 
   // Video component
@@ -764,11 +860,17 @@ export const ComponentMapper = memo(function ComponentMapper({
     const poster = component.properties?.['poster']
       ? String(resolveValue(component.properties['poster']))
       : undefined
-    const ratio = Number(component.properties?.['aspectRatio'] || 16 / 9)
+    const ratio = toNumber(component.properties?.['aspectRatio']) || 16 / 9
 
     return (
       <AspectRatio ratio={ratio} className="a2ui-video">
-        <video src={src} poster={poster} controls className="h-full w-full rounded-md" />
+        <video
+          src={src || undefined}
+          poster={poster}
+          {...mediaProps(component.properties)}
+          muted={toBoolean(component.properties?.['muted'])}
+          className="h-full w-full rounded-md"
+        />
       </AspectRatio>
     )
   }
@@ -783,7 +885,7 @@ export const ComponentMapper = memo(function ComponentMapper({
     return (
       <div className="a2ui-audioplayer space-y-1">
         {title && <p className="text-sm font-medium">{title}</p>}
-        <audio src={src} controls className="w-full" />
+        <audio src={src || undefined} {...mediaProps(component.properties)} className="w-full" />
       </div>
     )
   }
@@ -793,6 +895,8 @@ export const ComponentMapper = memo(function ComponentMapper({
     const name = String(component.properties?.['name'] || '')
     const action = component.properties?.['action']
     const IconComp = resolveIcon(name)
+    const { size, color } = component.properties ?? {}
+    const style = { width: size, height: size, color } as CSSProperties
 
     if (action) {
       return (
@@ -802,14 +906,14 @@ export const ComponentMapper = memo(function ComponentMapper({
           onClick={() => onAction(String(action), { componentId: component.id })}
           aria-label={name}
         >
-          <IconComp />
+          <IconComp style={style} />
         </button>
       )
     }
 
     return (
       <span className="a2ui-icon inline-flex items-center justify-center" aria-hidden="true">
-        <IconComp />
+        <IconComp style={style} />
       </span>
     )
   }
@@ -822,4 +926,4 @@ export const ComponentMapper = memo(function ComponentMapper({
       {renderChildren()}
     </div>
   )
-})
+}
